@@ -8,7 +8,7 @@
     -DARDUINO_USB_CDC_ON_BOOT=0
 ``` 
 
-- A GPIO 15 a R18 előtét ellenálláson keresztül kapcsolja az LTV-817S-A optocsatolót. Az optócsatoló kapcsolja a AO3401A MOSFET gate-jét R16 és R17 ellenállásokkal kialakított áramkörön keresztül. A MOSFET kapcsolja az alaplap +5V ágát és a hozzá kapcsolódó LD1117AS-3.3V feszültségstabilizátort. Kivétel az ESP32 modul, mert az közvetlenül a sorkapocslól kapja a +5V-ot, így az ESP32 modul mindig kap tápfeszültséget és alvó üzemmódban is működik. Az ENCODER_1 és IR modul az ESP modul 3.3V-ját használja így az ébresztés az ENCODER_1 gombjával vagy távirányítóval történhet. Alvó üzemmódban minden más áramkör kikapcsol.
+- A GPIO 15 a R18 előtét ellenálláson keresztül kapcsolja az LTV-817S-A optocsatolót. Az optócsatoló kapcsolja a AO3401A MOSFET gate-jét R16 és R17 ellenállásokkal kialakított áramkörön keresztül. A MOSFET kapcsolja az alaplap +5V ágát és a hozzá kapcsolódó LD1117AS-3.3V feszültségstabilizátort. Kivétel az ESP32 modul, mert az közvetlenül a sorkapocslól kapja a +5V-ot, így az ESP32 modul mindig kap tápfeszültséget és alvó üzemmódban is működik. Az ENCODER_1 és IR modul az ESP modul 3.3V-ját használja így az ébresztés az ENCODER_1 gombjával vagy távirányító POWE gombjának létszeri megnyomásával történhet. Alvó üzemmódban minden más áramkör kikapcsol.
 
 ## -- Ismeretető --
 
@@ -392,5 +392,3 @@ When music is not playing (stopped or volume is 0), the pin is set to LOW. This 
 <a href="https://buymeacoffee.com/vtom">
     <img src="../../images/buymeacoffee.png" width="200">
 </a>
-
-### Ez a PCB verzió legyártható a [jlcpcb.com](https://jlcpcb.com/?from=AMOSWLDYVIS) oldalon a [yoradio_gerber.zip](../../PCB/PCB_2026_06_21/PCB_2026.06.21_gerber.zip)   fájl feltöltésével.     
