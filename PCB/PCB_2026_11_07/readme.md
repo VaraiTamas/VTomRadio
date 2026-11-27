@@ -1,5 +1,4 @@
 # PCB verzió 2026.11.07 
-## verzió: 2026.11.07
 - Az SMD ellenállások mérete 1206 egységesen.
 - Az előző verzióhoz képest megjelent a bluetooth modul csatlakozási lehetősége. Modell: FSC-BT1058
 - Tesztelés céllal kivezetésre került az ESP32N16R8 USB csatlakozója.
