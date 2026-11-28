@@ -131,14 +131,16 @@ void MyNetwork::loop() {
             disconnectStartMs = now;
             lastScanAttemptMs = now;
             scanningOtherNetworks = true;
-            lostPlaying = (player.status() == PLAYING || player.isRunning());
+            // Csak a hálózati stream megy meg el a gyenge jel miatt; az SD és a Bluetooth lejátszás nem függ a WiFi-től.
+            const bool streamMode = config.getMode() == PM_WEB;
+            lostPlaying = streamMode && (player.status() == PLAYING || player.isRunning());
             if (lostPlaying) {
                 player.lockOutput = true;
                 player.resetQueue();
                 player.sendCommandFirst({PR_STOP, 0});
                 player.loop();
             }
-            if (config.getMode() != PM_SDCARD) display.putRequest(NEWMODE, LOST);
+            if (streamMode) display.putRequest(NEWMODE, LOST);
             display.putRequest(NEWIP, 0);
             WiFi.disconnect(true);
         }

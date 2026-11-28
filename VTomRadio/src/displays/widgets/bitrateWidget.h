@@ -21,7 +21,8 @@ class BitrateWidget : public Widget {
     void init(BitrateBoxConfig boxconf, uint16_t fgcolor, uint16_t bgcolor);
     void setBitrate(uint16_t bitrate);
     void setFormat(BitrateFormat format);
-    void clearAll();
+    void setBluetoothInfo(const char* codec);
+    void refresh();
 
   protected:
     LGFX_Sprite* _spr = nullptr;
@@ -29,16 +30,15 @@ class BitrateWidget : public Widget {
     BitrateBoxConfig _box;
     BitrateFormat    _format;
     uint16_t         _bitrate;
-    uint16_t         _dimension; // square esetén a négyzet oldalhossza, flat esetén a téglalap rövidebbik oldalának hossza
+    bool             _bluetooth = false;
+    char             _btCodec[16] = {};
 
-    char _buf[8];
+    char _buf[24];
 
     bool _usingVlw = false;
 
-    void _ensureSprite();
+    void _ensureSprite(uint16_t width, uint16_t height);
     bool _applyFont();
-    bool _isFlat();
-    void refresh();
 
     void _draw();
     void _clear();

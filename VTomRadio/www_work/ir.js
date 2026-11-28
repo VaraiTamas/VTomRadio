@@ -121,10 +121,8 @@ function checkSelect() {
 function irbuttonClick() {
   var elements = document.getElementsByClassName("irbutton");
   var hasactive = this.classList.contains("active");
-  var btnid = -1;
   for (var i = 0; i < elements.length; i++) {
     elements[i].classList.remove("active");
-    if (!hasactive && elements[i] == this) btnid = i;
   }
   if (!hasactive) {
     document.getElementById("irrecordtitle").innerHTML = 'REC codes for <span>' + this.innerHTML + '</span>';
@@ -137,7 +135,7 @@ function irbuttonClick() {
     document.getElementById("irstartrecord").classList.remove("hidden");
   }
   document.getElementById('protocol').innerText = "";
-  websocket.send('irbtn=' + btnid);
+  websocket.send('irbtn=' + (hasactive ? -1 : this.dataset.id));
 }
 
 function backRecord() {

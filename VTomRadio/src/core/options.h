@@ -2,10 +2,10 @@
 #    define options_h
 #    pragma once
 
-#    define FW_VERSION "0.2.7"
+#    define FW_VERSION "0.3.0"
 
 #    ifndef THEME_CSV_VERSION
-#        define THEME_CSV_VERSION "0.0.3"
+#        define THEME_CSV_VERSION "0.0.4"
 #    endif
 
 /*******************************************************
@@ -16,10 +16,6 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
 
 #    if __has_include("../../myoptions.h")
 #        include "../../myoptions.h" /* <- write your variable values here */
-#    endif
-
-#    if __has_include("../../mytheme.h")
-#        include "../../mytheme.h" /* <- Theme file */
 #    endif
 
 #    if __has_include("../../mqttoptions.h")
@@ -390,18 +386,6 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
 #ifndef IR_PIN
   #define IR_PIN                255
 #endif
-#ifndef IR_TIMEOUT
-  #define IR_TIMEOUT            80        // kTimeout, see IRremoteESP8266 documentation
-#endif
-#ifndef IR_BUFSIZE
-  #define IR_BUFSIZE            128
-#endif
-#ifndef IR_WAKE_MIN_PULSES
-#define IR_WAKE_MIN_PULSES 130
-#endif
-#ifndef IR_WAKE_CHECK_TIME
-#define IR_WAKE_CHECK_TIME 200   // ms
-#endif
 #ifndef WAKE_PIN1
   #define WAKE_PIN1     255   // Wake Pin (for manual wakeup from sleep mode. can match with BTN_XXXX, ENC_BTNB, ENC2_BTNB. 
 #endif
@@ -417,45 +401,62 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
 #ifndef COLOR_BACKGROUND
   #define COLOR_BACKGROUND          0,   0,   0
 #endif
+/*----- STATION NAME -----*/
 #ifndef COLOR_STATION_NAME
-  #define COLOR_STATION_NAME        0,   0,   0
+  #define COLOR_STATION_NAME       98, 174, 255
 #endif
 #ifndef COLOR_STATION_BG
-  #define COLOR_STATION_BG        231, 211,  90
+  #define COLOR_STATION_BG          0,   0,   0
 #endif
 #ifndef COLOR_STATION_FILL
-  #define COLOR_STATION_FILL      231, 211,  90
+  #define COLOR_STATION_FILL       98, 174, 255
 #endif
+/*----- DIVIDER -----*/
+#ifndef COLOR_DIVIDER
+  #define COLOR_DIVIDER           165, 162, 132
+#endif
+/*----- SONG TITLE 1 -----*/
 #ifndef COLOR_SNG_TITLE_1
-  #define COLOR_SNG_TITLE_1       255, 255, 255
+  #define COLOR_SNG_TITLE_1       230, 230, 230
 #endif
+/*----- SONG TITLE 2 -----*/
 #ifndef COLOR_SNG_TITLE_2
-  #define COLOR_SNG_TITLE_2       165, 162, 132
+  #define COLOR_SNG_TITLE_2       200, 200, 200
 #endif
+/*----- WEATHER -----*/
 #ifndef COLOR_WEATHER
   #define COLOR_WEATHER           255, 150,   0
 #endif
+/*----- CLOCK -----*/
 #ifndef COLOR_CLOCK
-  #define COLOR_CLOCK             231, 211,  90
+  #define COLOR_CLOCK             255, 255, 255
 #endif
 #ifndef COLOR_CLOCK_BG
-  #define COLOR_CLOCK_BG           28,  28,  28
+  #define COLOR_CLOCK_BG            5,   5,   5
 #endif
 #ifndef COLOR_SECONDS
-  #define COLOR_SECONDS           231, 211,  90
+  #define COLOR_SECONDS           255, 255, 255
 #endif
+/*----- BITRATE -----*/
+#ifndef COLOR_BITRATE
+  #define COLOR_BITRATE           231, 211,  90
+#endif
+/*----- NAMEDAY -----*/
 #ifndef COLOR_NAMEDAY_LABEL
-  #define COLOR_NAMEDAY_LABEL     165, 162, 132
+  #define COLOR_NAMEDAY_LABEL     255, 255, 255
 #endif
 #ifndef COLOR_NAMEDAY
-  #define COLOR_NAMEDAY           255, 200, 100
+  #define COLOR_NAMEDAY           231, 211,  90
 #endif
+/*----- DATE -----*/
 #ifndef COLOR_DATE
-  #define COLOR_DATE              165, 162, 132
+  #define COLOR_DATE              255, 255, 255
 #endif
+/*----- BUFFER -----*/
 #ifndef COLOR_BUFFER
-  #define COLOR_BUFFER            165, 162, 132
+  #define COLOR_BUFFER             98, 174, 255
 #endif
+/*----- IP -----*/
 #ifndef COLOR_IP
   #define COLOR_IP                165, 162, 132
 #endif
@@ -463,8 +464,9 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
   #define COLOR_IP_BG               0,   0,   0
 #endif
 #ifndef COLOR_IP_BORDER
-  #define COLOR_IP_BORDER         102, 178, 255
+  #define COLOR_IP_BORDER          98, 174, 255
 #endif
+/*----- CH -----*/
 #ifndef COLOR_CH
   #define COLOR_CH                165, 162, 132
 #endif
@@ -472,50 +474,38 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
   #define COLOR_CH_BG               0,   0,   0
 #endif
 #ifndef COLOR_CH_BORDER
-  #define COLOR_CH_BORDER         102, 178, 255
+  #define COLOR_CH_BORDER          98, 174, 255
 #endif
-#ifndef COLOR_RSSI
-  #define COLOR_RSSI              165, 162, 132
-#endif
-#ifndef COLOR_RSSI_BG
-  #define COLOR_RSSI_BG             0,   0,   0
-#endif
-#ifndef COLOR_RSSI_BORDER
-  #define COLOR_RSSI_BORDER       102, 178, 255
-#endif
+/*----- VOLUME DIGITS -----*/
 #ifndef COLOR_DIGITS
   #define COLOR_DIGITS            255, 255, 255
 #endif
-#ifndef COLOR_DIVIDER
-  #define COLOR_DIVIDER           165, 162, 132
+/*----- PLAYLIST / MENU-----*/
+#ifndef COLOR_PL_HEADER
+  #define COLOR_PL_HEADER          98, 174, 255
 #endif
-#ifndef COLOR_PL_CURRENT
-  #define COLOR_PL_CURRENT          0,   0,   0
-#endif
-#ifndef COLOR_PL_CURRENT_BG
-  #define COLOR_PL_CURRENT_BG     231, 211,  90
-#endif
-#ifndef COLOR_PL_CURRENT_FILL
-  #define COLOR_PL_CURRENT_FILL   231, 211,  90
-#endif
-#ifndef COLOR_PLAYLIST_0
-  #define COLOR_PLAYLIST_0        115, 115, 115
-#endif
-#ifndef COLOR_PLAYLIST_1
-  #define COLOR_PLAYLIST_1         89,  89,  89
-#endif
-#ifndef COLOR_PLAYLIST_2
-  #define COLOR_PLAYLIST_2         56,  56,  56
+#ifndef COLOR_PL_HEADER_LINE
+  #define COLOR_PL_HEADER_LINE     98, 174, 255
 #endif
 #ifndef COLOR_PLAYLIST_3
-  #define COLOR_PLAYLIST_3         35,  35,  35
+  #define COLOR_PLAYLIST_3        131, 129, 131
 #endif
-#ifndef COLOR_PLAYLIST_4
-  #define COLOR_PLAYLIST_4         25,  25,  25
+#ifndef COLOR_PLAYLIST_2
+  #define COLOR_PLAYLIST_2        156, 153, 156
 #endif
-#ifndef COLOR_BITRATE
-  #define COLOR_BITRATE           231, 211,  90
+#ifndef COLOR_PLAYLIST_1
+  #define COLOR_PLAYLIST_1        180, 182, 180
 #endif
+#ifndef COLOR_PL_CURRENT
+  #define COLOR_PL_CURRENT        255, 255, 255
+#endif
+#ifndef COLOR_PL_CURRENT_FILL
+  #define COLOR_PL_CURRENT_FILL     0,  29,  56
+#endif
+#ifndef COLOR_PL_FOOTER
+  #define COLOR_PL_FOOTER         164, 161, 131
+#endif
+/*----- PRESETS -----*/
 #ifndef COLOR_PRST_BUTTON
   #define COLOR_PRST_BUTTON        14,  21,  30
 #endif
@@ -523,32 +513,72 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
   #define COLOR_PRST_CARD          14,  21,  30
 #endif
 #ifndef COLOR_PRST_ACCENT
-  #define COLOR_PRST_ACCENT         0,  76, 153
+  #define COLOR_PRST_ACCENT         0,  32,  66
 #endif
 #ifndef COLOR_PRST_FAV
-  #define COLOR_PRST_FAV          255, 150,   0
+  #define COLOR_PRST_FAV           41, 255,  76
+#endif
+#ifndef COLOR_PRST_FAV_INACTIVE
+  #define COLOR_PRST_FAV_INACTIVE 150, 150, 150
 #endif
 #ifndef COLOR_PRST_TITLE_1
   #define COLOR_PRST_TITLE_1      255, 255, 255
 #endif
 #ifndef COLOR_PRST_TITLE_2
-  #define COLOR_PRST_TITLE_2      200, 200, 200
+  #define COLOR_PRST_TITLE_2      153, 153, 153
 #endif
 #ifndef COLOR_PRST_TITLE_3
   #define COLOR_PRST_TITLE_3      150, 150, 150
 #endif
 #ifndef COLOR_PRST_LINE
-  #define COLOR_PRST_LINE         162, 162, 162
+  #define COLOR_PRST_LINE          92,  92,  92
+#endif
+/*----- BT CARDS -----*/
+#ifndef COLOR_BT_BACKGROUND
+  #define COLOR_BT_BACKGROUND       10,  10,  10
+#endif
+#ifndef COLOR_BT_CARD
+  #define COLOR_BT_CARD             30,  30,  30
+#endif
+#ifndef COLOR_BT_BORDER
+  #define COLOR_BT_BORDER           75, 149, 214
+#endif
+#ifndef COLOR_BT_FOCUS
+  #define COLOR_BT_FOCUS           255, 255, 255
+#endif
+#ifndef COLOR_BT_TEXT
+  #define COLOR_BT_TEXT            204, 204, 204
+#endif
+#ifndef COLOR_BT_MUTED
+  #define COLOR_BT_MUTED           153, 153, 153
+#endif
+#ifndef COLOR_BT_CONNECTED
+  #define COLOR_BT_CONNECTED        79, 196, 122
+#endif
+#ifndef COLOR_BT_ICON
+  #define COLOR_BT_ICON            204, 204, 204
+#endif
+#ifndef COLOR_BT_BUTTON
+  #define COLOR_BT_BUTTON           85,  85,  85
+#endif
+#ifndef COLOR_BT_CODEC_BG
+  #define COLOR_BT_CODEC_BG        102, 102, 102
+#endif
+#ifndef COLOR_BT_CODEC_TEXT
+  #define COLOR_BT_CODEC_TEXT      255, 255, 255
 #endif
 /*----- VU WIDGET -----*/
 #ifndef COLOR_VU_MAX
-  #define COLOR_VU_MAX            231, 211,  90
+  #define COLOR_VU_MAX            255,  14,  14
 #endif
 #ifndef COLOR_VU_MID
   #define COLOR_VU_MID            255, 255, 0
 #endif
 #ifndef COLOR_VU_MIN
-  #define COLOR_VU_MIN            123, 125, 123
+  #define COLOR_VU_MIN             44, 212,  32
+#endif
+#ifndef COLOR_VU_PEAK
+  #define COLOR_VU_PEAK           255, 255, 255
 #endif
 #ifndef COLOR_VU_LRBOX
   #define COLOR_VU_LRBOX          125, 125, 125
@@ -561,7 +591,7 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
   #define COLOR_VOL_BG              0,   0,   0
 #endif
 #ifndef COLOR_VOL_BORDER
-  #define COLOR_VOL_BORDER        102, 178, 255
+  #define COLOR_VOL_BORDER         98, 174, 255
 #endif
 #ifndef COLOR_VOL_LOW
   #define COLOR_VOL_LOW             0, 255,   0
@@ -578,12 +608,22 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
 #ifndef COLOR_VOL_ICON
   #define COLOR_VOL_ICON          255, 255, 255
 #endif
+/*----- BT WIDGET -----*/
+#ifndef COLOR_BT_WIDGET_BG
+  #define COLOR_BT_WIDGET_BG        0,   0,   0
+#endif
+#ifndef COLOR_BT_WIDGET_INACTIVE
+  #define COLOR_BT_WIDGET_INACTIVE 50,  50,  50
+#endif
+#ifndef COLOR_BT_WIDGET_ACTIVE
+  #define COLOR_BT_WIDGET_ACTIVE    0, 101, 214
+#endif
 /*----- WIFI WIDGET -----*/
 #ifndef COLOR_WIFI_BG
   #define COLOR_WIFI_BG             0,   0,   0
 #endif
 #ifndef COLOR_WIFI_BORDER
-  #define COLOR_WIFI_BORDER       102, 178, 255
+  #define COLOR_WIFI_BORDER        98, 174, 255
 #endif
 #ifndef COLOR_WIFI_INACTIVE
   #define COLOR_WIFI_INACTIVE      50,  50,  50

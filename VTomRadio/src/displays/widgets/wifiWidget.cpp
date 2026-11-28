@@ -2,6 +2,8 @@
 #if DSP_MODEL != DSP_DUMMY
 #    include "../display_select.h"
 #    include "widgets.h"
+#    include "rgb565_average.h"
+#    include "wifi_bars.h"
 #    include "../../core/fonts.h"
 #    include <FS.h>
 #    include <LittleFS.h>
@@ -141,7 +143,9 @@ void WifiWidget::_draw() {
 
     _spr->fillSprite(config.theme.wifi_bg);
 
-    if (!_drawImageForStrength()) {
+    if (_cfg.steppedBars) {
+        wifi_bars::draw(*_spr, _cfg.width, _cfg.height, _strength, _getActiveColor(), config.theme.wifi_inactive);
+    } else if (!_drawImageForStrength()) {
         _drawWifi();
     }
     _spr->pushSprite(_config.left, _config.top);
@@ -158,6 +162,30 @@ void WifiWidget::_reset() {
 }
 
 void WifiWidget::_drawWifi() {
+    constexpr int scale = 2;
+    LGFX_Sprite supersampled(_dsp);
+    supersampled.setColorDepth(16);
+    supersampled.setPsram(true);
+    if (!supersampled.createSprite(_cfg.width * scale, _cfg.height * scale)) {
+        Serial.println("[WiFi] Unable to allocate antialiasing sprite; drawing without antialiasing");
+        _drawWifiTo(*_spr, 1);
+        return;
+    }
+
+    supersampled.fillSprite(config.theme.wifi_bg);
+    _drawWifiTo(supersampled, scale);
+    for (int y = 0; y < _cfg.height; ++y) {
+        for (int x = 0; x < _cfg.width; ++x) {
+            const int sx = x * scale;
+            const int sy = y * scale;
+            _spr->drawPixel(x, y, averageRgb565(
+                supersampled.readPixel(sx, sy), supersampled.readPixel(sx + 1, sy),
+                supersampled.readPixel(sx, sy + 1), supersampled.readPixel(sx + 1, sy + 1)));
+        }
+    }
+}
+
+void WifiWidget::_drawWifiTo(LGFX_Sprite& sprite, int scale) {
     uint16_t activeColor = _getActiveColor();
     uint16_t inactive = config.theme.wifi_inactive;
 
@@ -179,7 +207,7 @@ void WifiWidget::_drawWifi() {
 
     // Alsó pont
     uint16_t dotCol = (_strength > 0) ? activeColor : inactive;
-    _spr->fillCircle(centerX, centerY, kWifiDotRadius, dotCol);
+    sprite.fillCircle(centerX * scale, centerY * scale, kWifiDotRadius * scale, dotCol);
 
     // Ívek léptetése
     // Kezdő sugár a pont széle + a rés
@@ -194,7 +222,7 @@ void WifiWidget::_drawWifi() {
         uint16_t arcCol = ((_strength - 1) > i) ? activeColor : inactive;
 
         // Rajzolás - start: 225, end: 315 (felfelé néző szimmetrikus ív)
-        _spr->fillArc(centerX, centerY, currentOuterR, innerR, 225, 315, arcCol);
+        sprite.fillArc(centerX * scale, centerY * scale, currentOuterR * scale, innerR * scale, 225, 315, arcCol);
     }
 }
 
@@ -207,11 +235,16 @@ void WifiWidget::_fillArcThick(int32_t cx, int32_t cy, int32_t outerR, int32_t t
 
 int8_t WifiWidget::_clamp(int v) {
     if (v < 0) return 0;
-    if (v > 4) return 4;
+    const int maxStrength = _cfg.steppedBars ? wifi_bars::count : 4;
+    if (v > maxStrength) return maxStrength;
     return v;
 }
 
 int8_t WifiWidget::_rssiToStrength(int32_t rssi) {
+    if (_cfg.steppedBars) {
+        constexpr int thresholds[] = {RSSI_STEPS};
+        return wifi_bars::strength(rssi, thresholds);
+    }
     if (rssi >= -55) return 4; // kiváló
     if (rssi >= -67) return 3; // jó
     if (rssi >= -75) return 2; // gyenge
@@ -224,7 +257,8 @@ uint16_t WifiWidget::_getActiveColor() const {
         case 1: return config.theme.wifi_low;       // piros
         case 2: return config.theme.wifi_low_mid;   // narancs
         case 3: return config.theme.wifi_mid;       // sárga
-        case 4: return config.theme.wifi_high;      // zöld
+        case 4:
+        case 5: return config.theme.wifi_high;      // zöld
         default: return config.theme.wifi_low; 
     }
 }

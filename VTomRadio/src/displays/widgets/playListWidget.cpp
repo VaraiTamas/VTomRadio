@@ -369,7 +369,6 @@ void PlayListWidget::_renderStaticList(uint16_t centerIdx) {
 
     _loadDspFont();
 
-    //  dsp.setTextColor(config.theme.playlist[1], config.theme.background);
     dsp.setTextDatum(middle_left);
     dsp.setTextSize(1);
 
@@ -377,8 +376,7 @@ void PlayListWidget::_renderStaticList(uint16_t centerIdx) {
     for (int i = 1; i <= _sideRows; i++) {
         int idx = centerIdx - i;
         int y = centralY - (i * _plItemHeight) + (_plItemHeight / 2);
-        int colorIdx = i;
-        if (colorIdx >= 5) colorIdx = 4; // Max szín index
+        int colorIdx = i <= 3 ? i - 1 : 2;
         dsp.setTextColor(config.theme.playlist[colorIdx], config.theme.background);
         if (y > 0) dsp.drawString(_getCachedName(idx), 10, y);
     }
@@ -387,8 +385,7 @@ void PlayListWidget::_renderStaticList(uint16_t centerIdx) {
     for (int i = 1; i <= _sideRows; i++) {
         int idx = centerIdx + i;
         int y = centralY + (i * _plItemHeight) + (_plItemHeight / 2);
-        int colorIdx = i;
-        if (colorIdx >= 5) colorIdx = 4; // Max szín index
+        int colorIdx = i <= 3 ? i - 1 : 2;
         dsp.setTextColor(config.theme.playlist[colorIdx], config.theme.background);
         if (y < dsp.height()) dsp.drawString(_getCachedName(idx), 10, y);
     }

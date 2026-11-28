@@ -5,6 +5,9 @@
 #include "sdmanager.h"
 #include "netserver.h"
 #include "timekeeper.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#endif
 #include "../displays/tools/language.h"
 #include "../pluginsManager/pluginsManager.h"
 namespace {
@@ -104,6 +107,18 @@ bool Player::sendCommand(playerRequestParams_t request) {
   return xQueueSend(playerQueue, &request, PLQ_SEND_DELAY) == pdPASS;
 }
 
+bool Player::sendCommandNoWait(playerRequestParams_t request) {
+  return playerQueue && xQueueSend(playerQueue, &request, 0) == pdPASS;
+}
+
+bool Player::readyForWebStation() const {
+  return playerQueue && uxQueueMessagesWaiting(playerQueue) == 0;
+}
+
+bool Player::wantsPlayback() const {
+  return _status == PLAYING || (playerQueue && uxQueueMessagesWaiting(playerQueue) != 0);
+}
+
 bool Player::sendCommandFirst(playerRequestParams_t request) {
   if (playerQueue == NULL) {
     return false;
@@ -149,6 +164,10 @@ void Player::_stop(bool alreadyStopped) {
   if (!alreadyStopped) {
     stopSong();
   }
+#ifdef USE_BLUETOOTH
+  bluetooth.prepareSourcePlayback();
+  bluetooth.logSourcePlaybackHeap("before connect");
+#endif
   netserver.requestOnChange(BITRATE, 0);
   display.putRequest(DBITRATE);
   display.putRequest(PSTOP);
@@ -196,6 +215,12 @@ void Player::loop() {
       case PR_STOP: _stop(); break;
       case PR_PLAY:
       {
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH || bluetooth.roleTransitionBusy()) {
+          log_w("##[BT]# ignored station playback during Bluetooth input");
+          break;
+        }
+#endif
         uint16_t st = (uint16_t)abs(requestP.payload);
 
 #ifdef USE_DLNA
@@ -232,6 +257,11 @@ void Player::loop() {
       case PR_VOL:
       {
         config.setVolume(requestP.payload);
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) {
+          bluetooth.setVol(config.store.volume);
+        }
+#endif
         Audio::setVolume(volToI2S(requestP.payload), 0);
         break;
       }
@@ -277,6 +307,12 @@ void Player::loop() {
       }
       case PR_URL:
       {
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH || bluetooth.roleTransitionBusy()) {
+          log_w("##[BT]# ignored URL playback during Bluetooth input");
+          break;
+        }
+#endif
         // Play arbitrary URL (presets)
         _hasError = false;
         remoteStationName = false;
@@ -302,7 +338,14 @@ void Player::loop() {
         setOutputPins(false);
         config.setTitle(LANG::const_PlConnect);
 
-        if (connecttohost(config.station.url)) {
+#ifdef USE_BLUETOOTH
+        bluetooth.prepareSourcePlayback();
+#endif
+        const bool connected = connecttohost(config.station.url);
+#ifdef USE_BLUETOOTH
+        bluetooth.resetSourcePcmObservation();
+#endif
+        if (connected) {
           _status = PLAYING;
           config.setTitle("");
           netserver.requestOnChange(MODE, 0);
@@ -388,6 +431,9 @@ void Player::_play(uint16_t stationId) {
   }
   _loadVol();
   bool isConnected = false;
+#ifdef USE_BLUETOOTH
+  bluetooth.prepareSourcePlayback();
+#endif
   // ----- SD MODE -----
   if (config.getMode() == PM_SDCARD && SDC_CS != 255) {
     // A connecttoFS NEM támogat start offsetet SD-n → -1, indítás pozícionálás nélkül.
@@ -411,8 +457,14 @@ void Player::_play(uint16_t stationId) {
     }
   }
   if (config.getMode() == PM_WEB) {
+#ifdef USE_BLUETOOTH
+    bluetooth.logSourcePlaybackHeap("before connect");
+#endif
     isConnected = connecttohost(config.station.url);
   }
+#ifdef USE_BLUETOOTH
+  bluetooth.resetSourcePcmObservation();
+#endif
   connproc = true;
   // ----- START PLAYING -----
   if (isConnected) {
@@ -438,7 +490,15 @@ void Player::browseUrl() {
   display.putRequest(PSTOP);
   setOutputPins(false);
   config.setTitle(LANG::const_PlConnect);
-  if (connecttohost(burl)) {
+#ifdef USE_BLUETOOTH
+  bluetooth.prepareSourcePlayback();
+  bluetooth.logSourcePlaybackHeap("before connect");
+#endif
+  const bool connected = connecttohost(burl);
+#ifdef USE_BLUETOOTH
+  bluetooth.resetSourcePcmObservation();
+#endif
+  if (connected) {
     _status = PLAYING;
     config.setTitle("");
     netserver.requestOnChange(MODE, 0);
@@ -497,6 +557,12 @@ void Player::next() {
 }
 
 void Player::toggle() {
+#ifdef USE_BLUETOOTH
+  if (config.getMode() == PM_BLUETOOTH) {
+    bluetooth.toggle();
+    return;
+  }
+#endif
   if (_status == PLAYING) {
     sendCommand({PR_STOP, 0});
   } else {

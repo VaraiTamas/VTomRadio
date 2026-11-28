@@ -18,7 +18,7 @@ _udp.stop();
     return false;
   }
 
-  if (!sendSearch()) {
+  if (!sendSearch(expectedHost)) {
     _udp.stop();
     return false;
   }
@@ -37,14 +37,22 @@ _udp.stop();
   return false;
 }
 
-bool DlnaSSDP::sendSearch() {
+bool DlnaSSDP::sendSearch(const char* expectedHost) {
   const char* msg =
     "M-SEARCH * HTTP/1.1\r\n"
     "HOST: 239.255.255.250:1900\r\n"
     "MAN: \"ssdp:discover\"\r\n"
-    "MX: 2\r\n"
+    "MX: 1\r\n"
     "ST: urn:schemas-upnp-org:device:MediaServer:1\r\n"
     "\r\n";
+
+  // Az ismert szervernek közvetlenül is elküldjük: a multicast válasz véletlenszerű (MX) késleltetéssel érkezik.
+  IPAddress host;
+  if (expectedHost && strlen(expectedHost) && host.fromString(expectedHost)) {
+    _udp.beginPacket(host, SSDP_PORT);
+    _udp.write((const uint8_t*)msg, strlen(msg));
+    _udp.endPacket();
+  }
 
   _udp.beginPacket(SSDP_ADDR, SSDP_PORT);
   _udp.write((const uint8_t*)msg, strlen(msg));

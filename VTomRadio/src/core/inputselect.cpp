@@ -1,4 +1,5 @@
 #include "inputselect.h"
+#include "inputselect_navigation.h"
 
 #include "options.h"
 
@@ -7,6 +8,7 @@
 #include "config.h"
 #include "fonts.h"
 #include "../displays/display_select.h"
+#include "../displays/tools/language.h"
 
 namespace {
 
@@ -16,18 +18,13 @@ uint16_t inputSelectHeight = 0;
 
 static uint8_t getInputOptions(inputSource_e* sources, const char** labels) {
     uint8_t count = 0;
-    sources[count] = INPUT_WEB;
-    labels[count++] = "WEB radio";
-#ifdef USE_SD
-    sources[count] = INPUT_SD;
-    labels[count++] = "SD card";
-#endif
-#ifdef USE_DLNA
-    if (LittleFS.exists(PLAYLIST_DLNA_PATH)) {
-        sources[count] = INPUT_DLNA;
-        labels[count++] = "DLNA";
+    for (uint8_t i = INPUT_WEB; i <= INPUT_BLUETOOTH; ++i) {
+        const auto source = static_cast<inputSource_e>(i);
+        if (inputSelect_available(source)) {
+            sources[count] = source;
+            labels[count++] = inputSelect_label(source);
+        }
     }
-#endif
     return count;
 }
 
@@ -79,6 +76,32 @@ static void loadRoboto(uint8_t size) {
 
 } // namespace
 
+bool inputSelect_available(inputSource_e source) {
+    switch (source) {
+        case INPUT_WEB: return true;
+#ifdef USE_SD
+        case INPUT_SD: return true;
+#endif
+#ifdef USE_DLNA
+        case INPUT_DLNA: return true;
+#endif
+#ifdef USE_BLUETOOTH
+        case INPUT_BLUETOOTH: return true;
+#endif
+        default: return false;
+    }
+}
+
+const char* inputSelect_label(inputSource_e source) {
+    switch (source) {
+        case INPUT_WEB: return LANG::const_InputWeb;
+        case INPUT_SD: return LANG::const_InputSd;
+        case INPUT_DLNA: return LANG::const_InputDlna;
+        case INPUT_BLUETOOTH: return LANG::const_InputBluetooth;
+        default: return "";
+    }
+}
+
 void inputSelect_drawScreen(uint8_t selected) {
     const uint16_t width = dsp.width();
     const uint16_t height = dsp.height();
@@ -105,7 +128,7 @@ void inputSelect_drawScreen(uint8_t selected) {
     loadRoboto(headerFontSize);
     canvas.setTextColor(config.theme.prst_title1);
     canvas.setTextDatum(top_left);
-    const char* header = "Input select";
+    const char* header = LANG::const_InputSelect;
     const int16_t headerTextWidth = canvas.textWidth(header);
     const int16_t headerTextHeight = canvas.fontHeight();
     canvas.drawString(header, (width - headerTextWidth) / 2, (headerHeight - headerTextHeight) / 2);
@@ -136,22 +159,7 @@ uint8_t inputSelect_moveSelection(uint8_t selected, int delta) {
     inputSource_e sources[4];
     const char* labels[4];
     const uint8_t count = getInputOptions(sources, labels);
-    uint8_t position = 0;
-    bool selectedFound = false;
-    for (uint8_t i = 0; i < count; ++i) {
-        if (sources[i] == selected) {
-            position = i;
-            selectedFound = true;
-            break;
-        }
-    }
-    if (!selectedFound) { return sources[delta > 0 ? 1 % count : count - 1]; }
-    if (delta > 0) {
-        position = (position + 1) % count;
-    } else {
-        position = (position + count - 1) % count;
-    }
-    return sources[position];
+    return inputSelect_next(sources, count, selected, delta);
 }
 
 uint8_t inputSelect_normalizeSelection(uint8_t selected) {
@@ -165,6 +173,8 @@ uint8_t inputSelect_normalizeSelection(uint8_t selected) {
 }
 #else
 void inputSelect_drawScreen(uint8_t) {}
+bool inputSelect_available(inputSource_e) { return false; }
+const char* inputSelect_label(inputSource_e) { return ""; }
 uint8_t inputSelect_moveSelection(uint8_t selected, int) { return selected; }
 uint8_t inputSelect_normalizeSelection(uint8_t selected) { return selected; }
 #endif

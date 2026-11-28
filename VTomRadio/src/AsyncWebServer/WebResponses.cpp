@@ -21,6 +21,10 @@
 #include "ESPAsyncWebServer.h"
 #include "WebResponseImpl.h"
 #include "cbuf.h"
+#include "WebMemory.h"
+#ifdef ESP32
+#include "response_window.h"
+#endif
 
 // Since ESP8266 does not link memchr by default, here's its implementation.
 void* memchr(void* ptr, int ch, size_t count)
@@ -270,21 +274,33 @@ size_t AsyncAbstractResponse::_ack(AsyncWebServerRequest *request, size_t len, u
   }
   _ackedLength += len;
   size_t space = request->client()->space();
+#ifdef ESP32
+  // Keep concurrent UI downloads from filling every connection's TCP send queue.
+  space = async_web::responseSendSpace(space, request->client()->getMss(), _writtenLength, _ackedLength);
+  if(space == 0 && (_state == RESPONSE_HEADERS || _state == RESPONSE_CONTENT)){
+    return 0;
+  }
+#endif
 
   size_t headLen = _head.length();
-  if(_state == RESPONSE_HEADERS){
-    if(space >= headLen){
-      _state = RESPONSE_CONTENT;
-      space -= headLen;
-    } else {
-      String out = _head.substring(0, space);
-      _head = _head.substring(space);
-      _writtenLength += request->client()->write(out.c_str(), out.length());
-      return out.length();
-    }
+  if((_state == RESPONSE_HEADERS || _state == RESPONSE_CONTENT) && headLen &&
+     (space < headLen || (_chunked && space - headLen <= 8))){
+    const size_t headBytes = std::min(space, headLen);
+    const size_t written = request->client()->write(_head.c_str(), headBytes);
+    _head = _head.substring(written);
+    _writtenLength += written;
+    if(_head.length() == 0) _state = RESPONSE_CONTENT;
+    return written;
   }
+  if(_state == RESPONSE_HEADERS) _state = RESPONSE_CONTENT;
 
   if(_state == RESPONSE_CONTENT){
+    space -= headLen;
+    if(!_chunked && _sendContentLength && _sentLength == _contentLength && headLen == 0){
+      _state = RESPONSE_WAIT_ACK;
+      if(_ackedLength >= _writtenLength) _state = RESPONSE_END;
+      return 0;
+    }
     size_t outLen;
     if(_chunked){
       if(space <= 8){
@@ -297,9 +313,12 @@ size_t AsyncAbstractResponse::_ack(AsyncWebServerRequest *request, size_t len, u
       outLen = ((_contentLength - _sentLength) > space)?space:(_contentLength - _sentLength);
     }
 
-    uint8_t *buf = (uint8_t *)malloc(outLen+headLen);
+    uint8_t *buf = async_web::allocateBuffer(outLen+headLen);
     if (!buf) {
-      // os_printf("_ack malloc %d failed\n", outLen+headLen);
+#ifdef ESP32
+      _state = RESPONSE_FAILED;
+      request->client()->close();
+#endif
       return 0;
     }
 

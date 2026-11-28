@@ -1,6 +1,9 @@
 #include "Arduino.h"
 #include "core/clock_tts.h" // "clock_tts"
 #include "core/options.h"
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && ENC2_BTNR == 20
+#include "hal/usb_serial_jtag_ll.h"
+#endif
 #include "core/config.h"
 #include "pluginsManager/pluginsManager.h"
 #include "plugins/backlight/backlight.h" // backlight plugin
@@ -9,6 +12,9 @@
 #include "core/network.h"
 #include "core/netserver.h"
 #include "core/controls.h"
+#ifdef USE_BLUETOOTH
+#include "core/bluetooth.h"
+#endif
 // #include "core/mqtt.h"
 #include "driver/rtc_io.h"
 
@@ -64,14 +70,6 @@ void setupOTA() {
 }
 #endif
 
-#if IR_PIN != 255
-#    include "IRremoteESP8266/IRrecv.h"
-#    include "IRremoteESP8266/IRutils.h"
-
-extern IRrecv         irrecv;
-extern decode_results irResults;
-#endif
-
 static TaskHandle_t clockTtsTaskHandle = nullptr;
 
 static void clockTtsTask(void* /*param*/) {
@@ -125,13 +123,18 @@ static void revealDisplayBacklight(bool forceOn) {
 /*******************************************  SETUP *******************************************/
 void setup() {
     Serial.begin(115200);
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && ENC2_BTNR == 20
+    // Release native USB pads for the encoder; native USB is unavailable.
+   // usb_serial_jtag_ll_phy_enable_pad(false);
+    pinMode(ENC2_BTNR, INPUT);
+#endif
     delay(100);
 
     EEPROM.begin(EEPROM_SIZE);
 
 #if IR_PIN != 255
     irQueue = xQueueCreate(4, sizeof(IRCommand));
-    config.eepromRead(EEPROM_START_IR, config.ircodes);
+    config.loadIR();
     irWakeup(); // Megnézi, hogy jó e a kód, és ha igen, akkor ébreszti a rádiót, ha nem, akkor visszaaltatja.
 #endif
 
@@ -166,9 +169,15 @@ void setup() {
     pm.init();     // pluginsManager
     pm.on_setup(); // pluginsManager
     config.init();
+#ifdef USE_BLUETOOTH
+    bluetooth.prepareSourceOutputMode(config.store.btSourceLocalDac);
+#endif
     display.init();
     revealDisplayBacklight(false);
     player.init();
+#ifdef USE_BLUETOOTH
+    bluetooth.begin();
+#endif
     network.begin();
     if (network.status != CONNECTED && network.status != SDREADY) {
         netserver.begin();
@@ -183,6 +192,11 @@ void setup() {
         Serial.print("##[BOOT]#\tSD search\t");
     }
     config.initPlaylistMode();
+#ifdef USE_BLUETOOTH
+    if (config.getMode() == PM_BLUETOOTH && !bluetooth.startBridge()) {
+        log_e("##[BT]# failed to schedule input bridge");
+    }
+#endif
     netserver.begin();
     initControls();
     hideDisplayBacklight(); // képernyő kikapcsolása
@@ -197,7 +211,11 @@ void setup() {
     clock_tts_setup();
     startClockTtsTask();
     // Smart Start: only mark the intent to start playback, actual start happens in the loop.
-    if (config.isSmartStartEnabled()) {
+    if (config.isSmartStartEnabled()
+#ifdef USE_BLUETOOTH
+        && config.getMode() != PM_BLUETOOTH
+#endif
+    ) {
         config.pendingSmartStart = true; // Mark the intent to start playback on cold boot
     }
     Audio::audio_info_callback = my_audio_info; // "audio_change" audiohandlers.h ban kezelve.
@@ -207,6 +225,9 @@ void setup() {
 /*******************************************  LOOP *******************************************/
 void loop() {
     timekeeper.loop1();
+#ifdef USE_BLUETOOTH
+    bluetooth.loop();
+#endif
     network.loop();
     if (network.status == CONNECTED || network.status == SDREADY) {
         player.loop();
@@ -214,6 +235,11 @@ void loop() {
         ArduinoOTA.handle();
 #endif
     }
+#ifdef USE_BLUETOOTH
+    else if (config.getMode() == PM_BLUETOOTH || bluetooth.roleTransitionBusy()) {
+        player.loop();
+    }
+#endif
     loopControls();
 #ifdef NETSERVER_LOOP1
     netserver.loop();

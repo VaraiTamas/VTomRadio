@@ -10,7 +10,7 @@ public:
 private:
   WiFiUDP _udp;
 
-  bool sendSearch();
+  bool sendSearch(const char* expectedHost);
   bool receiveResponse(const char* expectedHost, String& outDescUrl);
   bool parseLocation(const String& response, String& outUrl);
 };

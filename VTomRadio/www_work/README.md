@@ -11,9 +11,8 @@ This folder is the source of truth for editable web assets.
 python www_work/gzip_to_data_www.py
 ```
 
-3. The script syncs each file to `data/www/` in two forms:
-   - plain file (for easier debugging)
-   - `.gz` file (for runtime serving/compression)
+3. The script compresses each eligible file to `data/www/` as a `.gz`
+   file for runtime serving.
 
 4. Upload filesystem to device (`Upload Filesystem Image` / uploadfs).
 

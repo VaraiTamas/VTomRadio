@@ -192,6 +192,19 @@ class NetServer {
     int  getRSSI()        { return rssi; };
     void chunkedHtmlPage(const String& contentType, AsyncWebServerRequest *request, const char * path);
     void onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t clientId);
+#ifdef USE_BLUETOOTH
+    void btSourceStateToWs(uint8_t clientId, const char* role, uint8_t a2dpState,
+                           bool scanning, bool connectPending, const char* address, const char* name);
+    void btInputStateToWs(uint8_t clientId, const char* role, uint8_t a2dpState,
+                          const char* desiredAlias, const char* moduleName, bool aliasPending,
+                          bool aliasSynchronized, bool controlPending, int8_t discoverable,
+                          const char* address, const char* connectedName, const char* codec,
+                          uint32_t sampleRate, const char* message = nullptr, bool error = false);
+    void btInputPairedStateToWs(uint8_t clientId, const char* event, uint8_t count, const char* message = nullptr);
+    void btInputPairedDeviceToWs(uint8_t clientId, uint8_t index, uint16_t profile, const char* address, const char* name);
+    void btSourceScanStateToWs(uint8_t clientId, const char* event, uint8_t count, const char* message = nullptr);
+    void btSourceScanDeviceToWs(uint8_t clientId, const char* address, const char* name, int16_t rssi);
+#endif
     bool irRecordEnable;
 #if IR_PIN!=255
     void irToWs(const char* protocol, uint64_t irvalue);
@@ -214,4 +227,3 @@ class NetServer {
 
 extern NetServer netserver;
 extern AsyncWebSocket websocket;
-

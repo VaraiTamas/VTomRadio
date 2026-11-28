@@ -5,6 +5,9 @@
 #include <Update.h>
 #include "config.h"
 #include "netserver.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#endif
 #include "player.h"
 #include "display.h"
 #include "network.h"
@@ -118,7 +121,7 @@ static String buildIrCodesCsv() {
   out.reserve(900);
   out += "button,bank0,bank1,bank2\n";
   char valBuf[32];
-  for (int btn = 0; btn < 20; btn++) {
+  for (int btn = 0; btn < IR_BUTTON_COUNT; btn++) {
     out += String(btn);
     for (int bank = 0; bank < 3; bank++) {
       snprintf(valBuf, sizeof(valBuf), ",0x%llX", config.ircodes.irVals[btn][bank]);
@@ -167,7 +170,7 @@ static bool importIrCodesCsv(const String &csv, String &error) {
       error = "invalid button index";
       return false;
     }
-    if (btnIdx < 0 || btnIdx >= 20) {
+    if (btnIdx < 0 || btnIdx >= IR_BUTTON_COUNT) {
       error = "button index out of range";
       return false;
     }
@@ -193,8 +196,11 @@ static bool importIrCodesCsv(const String &csv, String &error) {
     return false;
   }
 
+  if (!config.saveIR(imported)) {
+    error = "failed to save IR codes";
+    return false;
+  }
   config.ircodes = imported;
-  config.saveIR();
   netserver.irValsToWs();
   return true;
 }
@@ -235,6 +241,9 @@ static bool shouldRedirectEmptyFsRequest(AsyncWebServerRequest *request) {
 static bool hasRequiredWebboardFiles() {
   const char *requiredWebFiles[] = {
     "dragpl.js", "ir.css", "irrecord.html", "ir.js", "logo.svg", "options.html", "player.html", "script.js", "style.css", "updform.html", "theme.css", "theme-editor.html", "volcurve.html", "wifiset.html"
+#ifdef USE_BLUETOOTH
+    , "bt.html"
+#endif
   };
   const char *requiredFonts[] = {
     "roboto9.vlw", "roboto12.vlw", "roboto16.vlw", "roboto18.vlw", "roboto20.vlw", "roboto22.vlw", "roboto24.vlw", "roboto26.vlw", "roboto36.vlw"
@@ -752,17 +761,22 @@ bool NetServer::begin(bool quiet) {
 #endif
 
   auto sendWebFile = [](AsyncWebServerRequest *request, const char *plainPath, const char *gzipPath, const char *contentType) {
-    if (LittleFS.exists(plainPath)) {
-      request->send(LittleFS, plainPath, contentType);
+    File file = LittleFS.open(plainPath, "r");
+    bool compressed = false;
+    if (!file) {
+      file = LittleFS.open(gzipPath, "r");
+      compressed = true;
+    }
+    if (!file) {
+      request->send(404, "text/plain", "Not found");
       return;
     }
-    if (LittleFS.exists(gzipPath)) {
-      AsyncWebServerResponse *response = request->beginResponse(LittleFS, gzipPath, contentType);
-      response->addHeader("Content-Encoding", "gzip");
-      request->send(response);
-      return;
+    AsyncWebServerResponse *response = request->beginResponse(file, compressed ? gzipPath : plainPath, contentType);
+    if (compressed) response->addHeader("Content-Encoding", "gzip");
+    if (strcmp(plainPath, "/www/script.js") == 0) {
+      response->addHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
     }
-    request->send(404, "text/plain", "Not found");
+    request->send(response);
   };
 
   // Explicit handlers for critical UI assets to avoid stalled static responses on some builds.
@@ -777,6 +791,9 @@ bool NetServer::begin(bool quiet) {
   });
   webserver.on("/dragpl.js", HTTP_GET, [sendWebFile](AsyncWebServerRequest *request) {
     sendWebFile(request, "/www/dragpl.js", "/www/dragpl.js.gz", "application/javascript");
+  });
+  webserver.on("/bt.html", HTTP_GET, [sendWebFile](AsyncWebServerRequest *request) {
+    sendWebFile(request, "/www/bt.html", "/www/bt.html.gz", "text/html");
   });
 
   webserver.on("/theme", HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -1066,6 +1083,8 @@ bool NetServer::begin(bool quiet) {
     }
   );
 
+  // A logó nagy (~59 KB), ezért a böngésző ne töltse le minden oldalnál újra.
+  webserver.serveStatic("/logo.svg", LittleFS, "/www/logo.svg").setCacheControl("max-age=31536000");
   webserver.serveStatic("/", LittleFS, "/www/");
   webserver.begin();
 
@@ -1214,6 +1233,9 @@ void NetServer::processQueue() {
         if (systemUiAvailable) {
           //act += F("\"group_system\",");
           APPEND_GROUP("group_system");
+#ifdef USE_BLUETOOTH
+          APPEND_GROUP("group_bt");
+#endif
         }
         if (network.status == CONNECTED) {
           if (BRIGHTNESS_PIN != 255 || DSP_CAN_FLIPPED || dbgact) {
@@ -1305,9 +1327,9 @@ void NetServer::processQueue() {
         int wsPos = snprintf(
           wsBuf,
           sizeof(wsBuf),
-          "{\"sst\":%d,\"aif\":%d,\"rssiastext\":%d,\"vu\":%d,\"vupeak\":%d,\"vubox\":%d,\"softr\":%d,\"wifiminrssi\":%d,\"vut\":%d,\"mdns\":\"%s\",\"ipaddr\":\"%s\", \"watchdog\": %d, \"stallwatchdog\": %d, "
+          "{\"sst\":%d,\"aif\":%d,\"showssid\":%d,\"vu\":%d,\"vupeak\":%d,\"vubox\":%d,\"softr\":%d,\"wifiminrssi\":%d,\"vut\":%d,\"mdns\":\"%s\",\"ipaddr\":\"%s\", \"watchdog\": %d, \"stallwatchdog\": %d, "
           "\"nameday\": %d, \"clocktts\": %d, \"clockttslang\": \"%.2s\", \"clockttsinterval\": %u, ",
-          config.isSmartStartEnabled(), config.store.audioinfo, config.store.rssiAsText, config.store.vumeter, config.store.vuPeak, config.store.vuBidirectional, config.store.softapdelay, config.store.wifiMinRssi, config.vuRefLevel, config.store.mdnsname,
+          config.isSmartStartEnabled(), config.store.audioinfo, config.store.showSsid, config.store.vumeter, config.store.vuPeak, config.store.vuBidirectional, config.store.softapdelay, config.store.wifiMinRssi, config.vuRefLevel, config.store.mdnsname,
           config.ipToStr(WiFi.localIP()), config.store.watchdog, config.store.stallWatchdog, config.store.nameday,
           config.store.clockTtsEnabled, config.store.clockTtsLanguage, static_cast<unsigned int>(config.store.clockTtsIntervalMinutes)
         );
@@ -1403,12 +1425,21 @@ void NetServer::processQueue() {
         sprintf(wsBuf, "{\"payload\":[{\"id\":\"volume\", \"value\": %d}]}", config.store.volume);
         Serial.printf("##CLI.VOL#: %d\r\n", config.store.volume);
         break;
-      case NRSSI:
+      case NRSSI: {
+#ifdef USE_BLUETOOTH
+        const int btRssi = bluetooth.remoteInputRssi();
+        const bool btSignalActive = config.getMode() == PM_BLUETOOTH;
+#else
+        const int btRssi = -127;
+        const bool btSignalActive = false;
+#endif
         sprintf(
-          wsBuf, "{\"payload\":[{\"id\":\"rssi\", \"value\": %d}, {\"id\":\"heap\", \"value\": %d}]}", rssi,
+          wsBuf, "{\"btSignalActive\":%s,\"payload\":[{\"id\":\"rssi\", \"value\": %d}, {\"id\":\"btrssi\", \"value\": %d}, {\"id\":\"heap\", \"value\": %d}]}",
+          btSignalActive ? "true" : "false", rssi, btRssi,
           (player.isRunning() && config.store.audioinfo) ? (int)(100 * player.inBufferFilled() / playerBufMax) : 0
         ); /*rssi = 255;*/
         break;
+      }
       case SDPOS:
         //"módosítás" Itt adja át az SD kártya pozícióját a csúszkához és a számlálóhoz.
         sprintf(
@@ -1427,9 +1458,14 @@ void NetServer::processQueue() {
           wsBuf, "{\"payload\":[{\"id\":\"bitrate\", \"value\": %d}, {\"id\":\"fmt\", \"value\": \"%s\"}]}", config.station.bitrate, getFormat(config.configFmt)
         );
         break;
-      case MODE:
-        sprintf(wsBuf, "{\"payload\":[{\"id\":\"playerwrap\", \"value\": \"%s\"}]}", player.status() == PLAYING ? "playing" : "stopped");
+      case MODE: {
+        bool isPlaying = player.status() == PLAYING;
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) isPlaying = bluetooth.playing();
+#endif
+        sprintf(wsBuf, "{\"payload\":[{\"id\":\"playerwrap\", \"value\": \"%s\"}]}", isPlaying ? "playing" : "stopped");
         break;
+      }
       case EQUALIZER:
         sprintf(
           wsBuf, "{\"payload\":[{\"id\":\"bass\", \"value\": %d}, {\"id\": \"middle\", \"value\": %d}, {\"id\": \"trebble\", \"value\": %d}]}",
@@ -1452,6 +1488,11 @@ void NetServer::processQueue() {
       case SDINIT:  sprintf(wsBuf, "{\"sdinit\": %d}", SDC_CS != 255); break;
       case GETPLAYERMODE:
       {  //DLNA mod
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) {
+          sprintf(wsBuf, "{\"playermode\": \"modebt\"}");
+        } else
+#endif
 #ifdef USE_DLNA
         if (config.getMode() == PM_WEB && config.store.playlistSource == PL_SRC_DLNA) {
           sprintf(wsBuf, "{\"playermode\": \"modedlna\"}");
@@ -1566,6 +1607,188 @@ void NetServer::irValsToWs() {
   );
   websocket.textAll(wsBuf);
 }
+#endif
+
+#ifdef USE_BLUETOOTH
+void copyJsonEscaped(const char* input, char* output, size_t outputSize) {
+  if (!output || outputSize == 0) return;
+  size_t out = 0;
+  if (!input) input = "";
+  for (size_t in = 0; input[in] != '\0' && out + 1 < outputSize; ++in) {
+    const unsigned char c = static_cast<unsigned char>(input[in]);
+    if ((c == '"' || c == '\\') && out + 2 < outputSize) {
+      output[out++] = '\\';
+      output[out++] = static_cast<char>(c);
+    } else if (c >= 0x20) {
+      output[out++] = static_cast<char>(c);
+    }
+  }
+  output[out] = '\0';
+}
+
+void sendWsPayload(uint8_t clientId, const char* payload) {
+  if (clientId == 0) {
+    websocket.textAll(payload);
+  } else {
+    websocket.text(clientId, payload);
+  }
+}
+
+void NetServer::btSourceStateToWs(uint8_t clientId, const char* role,
+                                  uint8_t a2dpState, bool scanning,
+                                  bool connectPending, const char* address,
+                                  const char* name) {
+  char escapedName[132];
+  char escapedCodec[36];
+  char payload[576];
+  copyJsonEscaped(name, escapedName, sizeof(escapedName));
+#ifdef USE_BLUETOOTH
+  const bool routePending = bluetooth.sourceOutputRoutePending();
+  const bool ready = bluetooth.sourceUiReady();
+  const int btEnabled = bluetooth.moduleBluetoothEnabled();
+  const int autoConnect = bluetooth.moduleAutoConnect();
+  const char* codec = bluetooth.streamCodec();
+  const unsigned long sampleRate = bluetooth.sourceCodecSampleRate();
+  const bool activeRole = role && strcmp(role, "source/output") == 0;
+  const int battery = activeRole ? bluetooth.remoteBatteryLevel() : -1;
+  const char* batteryAddress = activeRole
+                                   ? bluetooth.remoteBatteryAddress() : "";
+#else
+  const bool routePending = false;
+  const bool ready = false;
+  const int btEnabled = -1;
+  const int autoConnect = -1;
+  const char* codec = "";
+  const unsigned long sampleRate = 0;
+  const int battery = -1;
+  const char* batteryAddress = "";
+#endif
+  copyJsonEscaped(codec, escapedCodec, sizeof(escapedCodec));
+  snprintf(payload, sizeof(payload),
+           "{\"btoutput\":{\"role\":\"%s\",\"a2dp\":%u,\"scanning\":%s,"
+           "\"pending\":%s,\"playing\":%s,\"routePending\":%s,\"rolePending\":%s,\"inputActive\":%s,"
+           "\"ready\":%s,"
+           "\"btEnabled\":%d,\"autoConnect\":%d,\"route\":%u,\"address\":\"%s\",\"name\":\"%s\","
+           "\"codec\":\"%s\",\"sampleRate\":%lu,\"battery\":%d,"
+           "\"batteryAddress\":\"%s\"}}",
+           role ? role : "unknown", static_cast<unsigned>(a2dpState),
+           scanning ? "true" : "false",
+           connectPending ? "true" : "false",
+           player.isRunning() ? "true" : "false",
+           routePending ? "true" : "false", bluetooth.roleTransitionBusy() ? "true" : "false",
+           config.getMode() == PM_BLUETOOTH ? "true" : "false",
+           ready ? "true" : "false", btEnabled, autoConnect,
+           static_cast<unsigned>(bluetooth.sourceOutputMode()),
+           address ? address : "", escapedName, escapedCodec, sampleRate,
+           battery, batteryAddress ? batteryAddress : "");
+  sendWsPayload(clientId, payload);
+}
+
+void NetServer::btInputStateToWs(uint8_t clientId, const char* role,
+                                 uint8_t a2dpState, const char* desiredAlias,
+                                 const char* moduleName, bool aliasPending,
+                                 bool aliasSynchronized, bool controlPending,
+                                 int8_t discoverable, const char* address,
+                                 const char* connectedName, const char* codec,
+                                 uint32_t sampleRate, const char* message, bool error) {
+  char escapedAlias[68];
+  char escapedModuleName[68];
+  char escapedConnectedName[132];
+  char escapedCodec[36];
+  char escapedMessage[160];
+  // Worst case with every bounded, JSON-escaped field populated is about
+  // 667 bytes. Keep headroom for the terminator and small schema additions.
+  char payload[736];
+  copyJsonEscaped(desiredAlias, escapedAlias, sizeof(escapedAlias));
+  copyJsonEscaped(moduleName, escapedModuleName, sizeof(escapedModuleName));
+  copyJsonEscaped(connectedName, escapedConnectedName, sizeof(escapedConnectedName));
+  copyJsonEscaped(codec, escapedCodec, sizeof(escapedCodec));
+  copyJsonEscaped(message, escapedMessage, sizeof(escapedMessage));
+#ifdef USE_BLUETOOTH
+  const bool activeRole = role && strcmp(role, "sink/input") == 0;
+  const int battery = activeRole ? bluetooth.remoteBatteryLevel() : -1;
+  const char* batteryAddress = activeRole
+                                   ? bluetooth.remoteBatteryAddress() : "";
+#else
+  const int battery = -1;
+  const char* batteryAddress = "";
+#endif
+  const int written = snprintf(
+      payload, sizeof(payload),
+      "{\"btinput\":{\"role\":\"%s\",\"a2dp\":%u,"
+      "\"alias\":\"%s\",\"current\":\"%s\","
+      "\"pending\":%s,\"synchronized\":%s,\"controlPending\":%s,\"rolePending\":%s,\"inputActive\":%s,"
+      "\"discoverable\":%d,\"volume\":%u,\"address\":\"%s\",\"name\":\"%s\","
+      "\"codec\":\"%s\",\"sampleRate\":%lu,\"battery\":%d,"
+      "\"batteryAddress\":\"%s\","
+      "\"error\":%s,\"message\":\"%s\"}}",
+      role ? role : "unknown", static_cast<unsigned>(a2dpState),
+      escapedAlias, escapedModuleName,
+      aliasPending ? "true" : "false",
+      aliasSynchronized ? "true" : "false",
+      controlPending ? "true" : "false", bluetooth.roleTransitionBusy() ? "true" : "false",
+      config.getMode() == PM_BLUETOOTH ? "true" : "false",
+      static_cast<int>(discoverable), static_cast<unsigned>(config.store.volume), address ? address : "",
+      escapedConnectedName, escapedCodec,
+      static_cast<unsigned long>(sampleRate), battery,
+      batteryAddress ? batteryAddress : "", error ? "true" : "false", escapedMessage);
+  if (written < 0 || static_cast<size_t>(written) >= sizeof(payload)) {
+    log_e("##[WEBUI]# Bluetooth input JSON exceeded its bounded payload buffer");
+    return;
+  }
+  sendWsPayload(clientId, payload);
+}
+
+void NetServer::btInputPairedStateToWs(uint8_t clientId, const char* event,
+                                       uint8_t count, const char* message) {
+  char escapedMessage[160];
+  char payload[280];
+  copyJsonEscaped(message, escapedMessage, sizeof(escapedMessage));
+  snprintf(payload, sizeof(payload),
+           "{\"btpaired\":{\"event\":\"%s\",\"count\":%u,"
+           "\"message\":\"%s\"}}",
+           event ? event : "error", static_cast<unsigned>(count),
+           escapedMessage);
+  sendWsPayload(clientId, payload);
+}
+
+void NetServer::btInputPairedDeviceToWs(uint8_t clientId, uint8_t index,
+                                        uint16_t profile, const char* address,
+                                        const char* name) {
+  char escapedName[132];
+  char payload[300];
+  copyJsonEscaped(name, escapedName, sizeof(escapedName));
+  snprintf(payload, sizeof(payload),
+           "{\"btpaired\":{\"event\":\"device\",\"index\":%u,"
+           "\"profile\":%u,\"address\":\"%s\",\"name\":\"%s\"}}",
+           static_cast<unsigned>(index), static_cast<unsigned>(profile),
+           address ? address : "", escapedName);
+  sendWsPayload(clientId, payload);
+}
+
+void NetServer::btSourceScanStateToWs(uint8_t clientId, const char* event,
+                                      uint8_t count, const char* message) {
+  char escapedMessage[192];
+  char payload[300];
+  copyJsonEscaped(message, escapedMessage, sizeof(escapedMessage));
+  snprintf(payload, sizeof(payload),
+           "{\"btscan\":{\"event\":\"%s\",\"count\":%u,\"message\":\"%s\"}}",
+           event ? event : "error", static_cast<unsigned>(count), escapedMessage);
+  sendWsPayload(clientId, payload);
+}
+
+void NetServer::btSourceScanDeviceToWs(uint8_t clientId, const char* address,
+                                       const char* name, int16_t rssi) {
+  char escapedName[132];
+  char payload[280];
+  copyJsonEscaped(name, escapedName, sizeof(escapedName));
+  snprintf(payload, sizeof(payload),
+           "{\"btscan\":{\"event\":\"device\",\"address\":\"%s\","
+           "\"name\":\"%s\",\"rssi\":%d}}",
+           address ? address : "", escapedName, static_cast<int>(rssi));
+  sendWsPayload(clientId, payload);
+}
+
 #endif
 
 void NetServer::onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t clientId) {
@@ -2027,10 +2250,16 @@ void handleNotFound(AsyncWebServerRequest *request) {
       "var formAction='%s';\n"
       "var playMode='%s';\n"
     "var isStaConnected=%d;\n"
-      "var dlnaSupported=%d;\n",
+      "var dlnaSupported=%d;\n"
+      "var btSupported=%d;\n",
       FW_VERSION, THEME_CSV_VERSION, (network.status == CONNECTED && !config.emptyFS) ? "webboard" : "", (network.status == CONNECTED) ? "player" : "ap",
     (network.status == CONNECTED) ? 1 : 0,
 #ifdef USE_DLNA
+      1,
+#else
+      0,
+#endif
+#ifdef USE_BLUETOOTH
       1
 #else
       0

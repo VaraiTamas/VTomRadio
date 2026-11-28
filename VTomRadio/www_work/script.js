@@ -1,6 +1,10 @@
 var hostname = window.location.hostname;
 var modesd = false;
 var modedlna = false;
+var modebt = false;
+var signalIsBluetooth = false;
+var wifiSignal = null;
+var bluetoothSignal = null;
 var playlistTimer = null;
 var currentSource = 'web';
 const query = window.location.search;
@@ -50,6 +54,16 @@ function initWebSocket() {
 
 // Render initial UI without waiting for WebSocket handshake.
 function onLoad(event) {
+  if (window.location.pathname === '/bt.html') {
+    if (typeof btSupported === 'undefined' || !btSupported) {
+      getId('group_bt').textContent = 'Bluetooth is not enabled in this firmware.';
+      return;
+    }
+    initBluetoothSettings();
+    loaded = true;
+    initWebSocket();
+    return;
+  }
   if (!loaded) {
     const initialMode = (typeof playMode === 'undefined' || !playMode) ? 'ap' : playMode;
     continueLoading(initialMode); // playMode comes from variables.js
@@ -78,8 +92,34 @@ function onOpen(event) {
   }
   wserrcnt=0;
   flushWsQueue();
+  if (window.location.pathname === '/bt.html') {
+    btRefreshConnected = true;
+    updateBluetoothRefreshButtons();
+    wsSend('getbtinput=1');
+    wsSend('getbtoutput=1');
+  }
 }
 function onClose(event) {
+  if (window.location.pathname === '/bt.html') {
+    if (btRefreshRequested)
+      getId('bt-feedback').textContent = 'Connection lost while refreshing paired devices.';
+    btRefreshConnected = false;
+    btRefreshRequested = false;
+    btRefreshAcknowledged = false;
+    btDiscoverabilityRequested = null;
+    btInputState = null;
+    btCurrentAlias = null;
+    btAliasRequested = null;
+    btAutoConnectRequested = null;
+    btPairedSnapshot = null;
+    wsQueue = wsQueue.filter(message => !message.startsWith('btalias=') &&
+      message !== 'btinputrefresh=1');
+    updateBluetoothAliasButton();
+    updateBluetoothDiscoverability();
+    updateBluetoothRefreshButtons();
+  }
+  bluetoothSignal = null;
+  updatePlayerSignal();
   wserrcnt++;
   wstimeout=setTimeout(initWebSocket, wserrcnt<10?2000:120000);
 }
@@ -94,12 +134,466 @@ function showById(show,hide){
   show.forEach(item=>{ getId(item).classList.remove('hidden'); });
   hide.forEach(item=>{ getId(item).classList.add('hidden'); });
 }
+function updatePlayerSignal() {
+  const label = getId('signal-label');
+  const value = getId('rssi');
+  if (!label || !value) return;
+  label.textContent = signalIsBluetooth ? 'BT-signal:' : 'WiFi-signal:';
+  const signal = signalIsBluetooth ? bluetoothSignal : wifiSignal;
+  value.textContent = signal === null ? '-' : String(signal);
+}
+const btPairedDevices = new Map();
+let btPairedSnapshot = null;
+let btRefreshConnected = true;
+let btRefreshRequested = false;
+let btRefreshAcknowledged = false;
+const btScannedDevices = new Map();
+let btOutputState = null;
+let btInputState = null;
+let btInputBusy = false;
+let btDiscoverabilityRequested = null;
+let btScanning = false;
+let btCurrentRole = null;
+let btRoleDirty = false;
+let btRoleApplying = false;
+let btRolePending = false;
+let btCurrentAlias = null;
+let btAliasDirty = false;
+let btAliasRequested = null;
+let btCurrentRoute = null;
+let btRouteDirty = false;
+let btRouteRequested = null;
+let btRoutePending = false;
+let btRouteSettling = false;
+let btAutoConnectRequested = null;
+
+function updateBluetoothRoleButton() {
+  getId('bt-role').disabled = btRoleApplying || btRolePending;
+  getId('bt-role-apply').disabled = btCurrentRole === null || !btRoleDirty ||
+    btRoleApplying || btRolePending;
+}
+
+function updateBluetoothRouteButton() {
+  getId('bt-route-apply').disabled = btCurrentRoute === null || !btRouteDirty ||
+    btRouteRequested !== null || btRoutePending;
+}
+
+// Show an hourglass while the module is switching output route and the
+// paired device cards are not yet usable. After the route change the module
+// also reconnects the last speaker (pending), which keeps the cards disabled.
+function updateBluetoothDevicesBusy() {
+  const icon = getId('bt-devices-busy');
+  if (!icon) return;
+  const state = btOutputState;
+  const active = !!state && state.role === 'source/output';
+  const notReady = active && (!state.ready || !!state.routePending);
+  if (btRouteSettling && btRouteRequested === null && active && !notReady && !state.pending)
+    btRouteSettling = false;
+  const busy = btRouteRequested !== null || notReady ||
+    (btRouteSettling && active && !!state.pending);
+  icon.classList.toggle('hidden', !busy);
+}
+
+function updateBluetoothAutoConnect() {
+  const button = getId('bt-autoconn');
+  if (!button) return;
+  const state = btOutputState;
+  const known = !!state && Number.isInteger(state.autoConnect) && state.autoConnect >= 0;
+  const localOnly = !!state && state.route === 2;
+  // The module only accepts this setting while no speaker is connected.
+  const linked = !!state && state.a2dp >= 2 && state.a2dp <= 5;
+  const enabled = known && !localOnly && state.autoConnect > 0;
+  button.classList.toggle('checked', enabled);
+  button.setAttribute('aria-checked', String(enabled));
+  getId('bt-autoconn-status').textContent = localOnly ? '(off in Local DAC only mode)' :
+    !known ? '(unknown)' : linked ? '(disconnect the speaker to change)' : '';
+  button.disabled = !known || localOnly || linked || btAutoConnectRequested !== null ||
+    !!state.rolePending || !!state.routePending;
+}
+
+function updateBluetoothAliasButton() {
+  getId('bt-alias-apply').disabled = btCurrentAlias === null ||
+    !btAliasDirty || btAliasRequested !== null;
+}
+
+function updateBluetoothRefreshButtons() {
+  for (const id of ['bt-input-refresh', 'bt-output-refresh']) {
+    const button = getId(id);
+    button.setAttribute('aria-busy', String(btRefreshRequested));
+    if (btRefreshRequested) button.setAttribute('aria-label', 'Refreshing paired devices');
+    else button.removeAttribute('aria-label');
+  }
+  getId('bt-input-refresh').disabled = !btRefreshConnected || !btInputState ||
+    btInputState.role !== 'sink/input' || btRolePending || btInputBusy || btRefreshRequested;
+  getId('bt-output-refresh').disabled = !btRefreshConnected || !btOutputState ||
+    btOutputState.role !== 'source/output' || btRolePending || btInputBusy ||
+    btScanning || btRefreshRequested;
+}
+
+function btDeviceIcon(profile) {
+  if ((profile & 64) && !(profile & 32))
+    return '<path d="M4 13v-2a8 8 0 0 1 16 0v2"/><path d="M4 13h3v6H4zM17 13h3v6h-3z"/>';
+  if ((profile & 32) && !(profile & 64))
+    return '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 19h2"/>';
+  return '<path d="M12 2v20l6-5-12-10M12 2l6 5-12 10"/>';
+}
+
+function renderBluetoothList(list, devices, state, output) {
+  const active = state && state.a2dp >= 3 && state.a2dp <= 5;
+  const connecting = state && (state.a2dp === 2 || (output && state.pending));
+  const activeAddress = state && state.address ? state.address.toLowerCase() : '';
+  const unidentified = !!active && !activeAddress;
+  Array.from(list.children).forEach(row => {
+    if (!devices.has(row.dataset.address)) row.remove();
+  });
+  devices.forEach((device, address) => {
+    let row = Array.from(list.children).find(child => child.dataset.address === address);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'bt-device';
+      row.dataset.address = address;
+      const main = document.createElement('button');
+      main.type = 'button';
+      main.className = 'bt-device-main';
+      main.addEventListener('click', () => {
+        getId('bt-feedback').textContent = '';
+        wsSend(row.dataset.connected === 'true'
+          ? 'btdisconnect=1' : 'btconnect=' + row.dataset.deviceAddress);
+      });
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.setAttribute('class', 'bt-device-icon');
+      const label = document.createElement('span');
+      label.className = 'bt-device-label';
+      const heading = document.createElement('span');
+      heading.className = 'bt-device-name';
+      const name = document.createElement('span');
+      const codec = document.createElement('span');
+      codec.className = 'bt-device-codec';
+      const sampleRate = document.createElement('span');
+      sampleRate.className = 'bt-device-rate';
+      heading.append(name, codec, sampleRate);
+      const status = document.createElement('span');
+      status.className = 'bt-device-status';
+      const stateLabel = document.createElement('span');
+      const metrics = document.createElement('span');
+      status.append(stateLabel, metrics);
+      label.append(heading, status);
+      main.append(icon, label);
+      row.appendChild(main);
+      list.appendChild(row);
+    }
+    const connected = !!active && address === activeAddress;
+    const isConnecting = !!connecting && address === activeAddress && !connected;
+    row.dataset.connected = String(connected);
+    row.classList.toggle('bt-device-active', connected);
+    row.dataset.deviceAddress = device.address;
+    const main = row.children[0];
+    main.children[0].innerHTML = btDeviceIcon(device.profile || 0);
+    const heading = main.children[1].children[0];
+    heading.children[0].textContent = device.name || 'Unknown device';
+    const codec = connected && typeof state.codec === 'string' &&
+      state.codec && state.codec.toLowerCase() !== 'unknown' ? state.codec : '';
+    heading.children[1].textContent = codec;
+    heading.children[1].classList.toggle('hidden', !codec);
+    heading.children[2].textContent = connected && typeof state.sampleRate === 'number' &&
+      state.sampleRate > 0 ? state.sampleRate + ' Hz' : '';
+    const status = main.children[1].children[1];
+    status.children[0].textContent = unidentified ? 'Unknown' : connected ? 'Connected' :
+      isConnecting ? 'Connecting...' : device.paired ? 'Paired' : 'Available';
+    status.children[0].classList.toggle('bt-device-connected', connected);
+    const details = [];
+    if (connected && typeof device.rssi === 'number' && device.rssi < 0 && device.rssi > -127)
+      details.push('RSSI ' + device.rssi + ' dBm');
+    if (connected && output && typeof state.battery === 'number' &&
+        state.battery >= 0 && state.battery <= 5 &&
+        state.batteryAddress && state.batteryAddress.toLowerCase() === address)
+      details.push('Battery ' + (state.battery * 20) + '%');
+    status.children[1].textContent = details.length ? ' | ' + details.join(' | ') : '';
+    main.disabled = !output || !state || state.role !== 'source/output' || !state.ready ||
+      state.route === 2 || state.btEnabled === 0 || !!connecting || unidentified ||
+      !!state.routePending || !!state.rolePending || btInputBusy || btScanning;
+    main.setAttribute('aria-label', (output ? (connected ? 'Disconnect ' : 'Connect ') : '') +
+      (device.name || 'Unknown device'));
+    if (device.paired && row.children.length === 1) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'bt-device-details';
+      const dots = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      dots.setAttribute('viewBox', '0 0 24 24');
+      dots.setAttribute('aria-hidden', 'true');
+      dots.innerHTML = '<circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/>';
+      button.appendChild(dots);
+      button.addEventListener('click', () => {
+        getId('bt-dialog-name').textContent = heading.children[0].textContent;
+        getId('bt-dialog-address').textContent = row.dataset.deviceAddress;
+        getId('bt-device-dialog').showModal();
+      });
+      row.appendChild(button);
+    }
+    if (device.paired)
+      row.children[1].setAttribute('aria-label', 'Details for ' + (device.name || 'Unknown device'));
+  });
+}
+
+function renderBluetoothDevices() {
+  const list = getId('bt-devices');
+  if (!list) return;
+  const paired = new Map();
+  const discovered = new Map(btScannedDevices);
+  btPairedDevices.forEach((device, address) => {
+    const scanned = discovered.get(address);
+    paired.set(address, { ...scanned, ...device,
+      name: device.name && device.name !== 'Unknown device' ? device.name : scanned && scanned.name,
+      paired: true });
+    discovered.delete(address);
+  });
+  const state = btOutputState;
+  const outputState = state && state.role === 'source/output' ? state : null;
+  const inputState = btInputState && btInputState.role === 'sink/input' ? btInputState : null;
+  const active = outputState &&
+    state.a2dp >= 3 && state.a2dp <= 5;
+  const connecting = outputState &&
+    (state.a2dp === 2 || state.pending);
+  const activeAddress = outputState && state.address ? state.address.toLowerCase() : '';
+  if ((active || connecting) && activeAddress && !paired.has(activeAddress) && !discovered.has(activeAddress)) {
+    discovered.set(activeAddress, { address: state.address, name: state.name });
+  }
+  renderBluetoothList(list, paired, outputState, true);
+  renderBluetoothList(getId('bt-discovered'), discovered, outputState, true);
+  renderBluetoothList(getId('bt-paired'), paired, inputState, false);
+  getId('bt-devices-empty').classList.toggle('hidden', paired.size > 0);
+  getId('bt-discovered-empty').classList.toggle('hidden', discovered.size > 0);
+  const sourceReady = state && state.role === 'source/output' && state.ready &&
+    state.route !== 2 && state.btEnabled !== 0 && !connecting &&
+    !state.routePending && !state.rolePending && !btInputBusy;
+  getId('bt-scan').disabled = !sourceReady || btScanning || !!active;
+  getId('bt-scan-stop').disabled = !btScanning;
+  updateBluetoothDevicesBusy();
+  updateBluetoothRefreshButtons();
+}
+
+function bluetoothMessage(data) {
+  const section = getId('group_bt');
+  if (!section) return false;
+  const state = data.btinput || data.btoutput;
+  if (state) {
+    if (state.role === 'sink/input' || state.role === 'source/output') {
+      getId('bt-input-settings').classList.toggle('hidden', state.role !== 'sink/input');
+      getId('bt-output-settings').classList.toggle('hidden', state.role !== 'source/output');
+      btCurrentRole = state.role === 'sink/input' ? '0' : '1';
+      btRolePending = !!state.rolePending;
+      if (btRoleApplying && !btRolePending && getId('bt-role').value === btCurrentRole)
+        btRoleApplying = false;
+      if (!btRoleDirty && !btRoleApplying)
+        getId('bt-role').value = btCurrentRole;
+      btRoleDirty = getId('bt-role').value !== btCurrentRole;
+      updateBluetoothRoleButton();
+    }
+    if (data.btinput) {
+      if (typeof state.alias === 'string') {
+        const aliasInput = getId('bt-alias');
+        btCurrentAlias = state.alias;
+        if (btAliasRequested !== null && state.alias === btAliasRequested.trim()) {
+          if (aliasInput.value === btAliasRequested) aliasInput.value = state.alias;
+          btAliasRequested = null;
+          btAliasDirty = aliasInput.value !== btCurrentAlias;
+        } else if (!btAliasDirty && btAliasRequested === null) {
+          aliasInput.value = btCurrentAlias;
+        }
+        btAliasDirty = aliasInput.value !== btCurrentAlias;
+      }
+      if (state.error) btAliasRequested = null;
+      updateBluetoothAliasButton();
+      btInputBusy = !!state.controlPending;
+      btInputState = state;
+      if (btRefreshRequested) {
+        if (btInputBusy) btRefreshAcknowledged = true;
+        if (state.error || (btRefreshAcknowledged && !btInputBusy)) {
+          btRefreshRequested = false;
+          btRefreshAcknowledged = false;
+        }
+      }
+      if (state.error || state.role !== 'sink/input' ||
+          (!btInputBusy && state.discoverable === btDiscoverabilityRequested))
+        btDiscoverabilityRequested = null;
+    }
+    if (data.btoutput) {
+      btOutputState = state;
+      btScanning = !!state.scanning;
+      if (btAutoConnectRequested !== null &&
+          Number.isInteger(state.autoConnect) &&
+          state.autoConnect === btAutoConnectRequested) {
+        btAutoConnectRequested = null;
+      }
+      if (state.error) btAutoConnectRequested = null;
+      updateBluetoothAutoConnect();
+      if (Number.isInteger(state.route) && state.route >= 0 && state.route <= 2) {
+        btCurrentRoute = String(state.route);
+        btRoutePending = !!state.routePending;
+        if (btRouteRequested === btCurrentRoute) btRouteRequested = null;
+        if (!btRouteDirty && btRouteRequested === null)
+          getId('bt-route').value = btCurrentRoute;
+        btRouteDirty = getId('bt-route').value !== btCurrentRoute;
+        updateBluetoothRouteButton();
+      }
+    }
+    if (state.error && state.message) {
+      getId('bt-feedback').textContent = state.message;
+      btRoleApplying = false;
+      btRouteRequested = null;
+      updateBluetoothRoleButton();
+      updateBluetoothRouteButton();
+    }
+    updateBluetoothDiscoverability();
+    renderBluetoothDevices();
+    return true;
+  }
+  const item = data.btpaired || data.btscan;
+  if (!item) return false;
+  if (data.btpaired && item.event === 'clear') {
+    btPairedSnapshot = new Map();
+    return true;
+  }
+  if (data.btscan && item.event === 'clear') btScannedDevices.clear();
+  if (data.btscan && item.event === 'scanning') btScanning = true;
+  if (data.btscan && ['done', 'idle', 'error', 'timeout', 'cancelled'].includes(item.event)) btScanning = false;
+  if (item.event === 'device' && typeof item.address === 'string' && item.address) {
+    const address = item.address.toLowerCase();
+    if (data.btpaired && btPairedSnapshot) {
+      btPairedSnapshot.set(address, item);
+      return true;
+    }
+    if (data.btpaired) btPairedDevices.set(address, item);
+    else btScannedDevices.set(address, item);
+  }
+  if (data.btpaired && btPairedSnapshot && ['done', 'idle'].includes(item.event)) {
+    btPairedDevices.clear();
+    btPairedSnapshot.forEach((device, address) => btPairedDevices.set(address, device));
+    btPairedSnapshot = null;
+  }
+  if (data.btpaired && ['error', 'timeout'].includes(item.event)) {
+    btPairedSnapshot = null;
+    btRefreshRequested = false;
+    btRefreshAcknowledged = false;
+  }
+  if ((item.event === 'error' || item.event === 'timeout') && item.message) {
+    getId('bt-feedback').textContent = item.message;
+    btRoleApplying = false;
+    btRouteRequested = null;
+    btAutoConnectRequested = null;
+    updateBluetoothRoleButton();
+    updateBluetoothRouteButton();
+    updateBluetoothAutoConnect();
+  }
+  renderBluetoothDevices();
+  return true;
+}
+function updateBluetoothDiscoverability() {
+  const button = getId('bt-discoverable');
+  if (!button) return;
+  const state = btInputState;
+  const known = state && state.role === 'sink/input' && btCurrentRole === '0' &&
+    (state.discoverable === 0 || state.discoverable === 1);
+  const enabled = !!known && state.discoverable === 1;
+  button.classList.toggle('checked', enabled);
+  button.setAttribute('aria-checked', String(enabled));
+  button.disabled = !known || btRolePending || btDiscoverabilityRequested !== null;
+  getId('bt-discoverable-status').textContent = known ? '' : '(unknown)';
+}
+function initBluetoothSettings() {
+  updateBluetoothRoleButton();
+  updateBluetoothRouteButton();
+  updateBluetoothAliasButton();
+  updateBluetoothRefreshButtons();
+  getId('bt-alias').addEventListener('input', () => {
+    btAliasDirty = getId('bt-alias').value !== btCurrentAlias;
+    updateBluetoothAliasButton();
+  });
+  getId('bt-alias-apply').addEventListener('click', () => {
+    if (getId('bt-alias-apply').disabled) return;
+    btAliasRequested = getId('bt-alias').value;
+    getId('bt-feedback').textContent = '';
+    updateBluetoothAliasButton();
+    wsSend('btalias=' + btAliasRequested);
+  });
+  getId('bt-role').addEventListener('change', () => {
+    btRoleDirty = getId('bt-role').value !== btCurrentRole;
+    updateBluetoothRoleButton();
+  });
+  getId('bt-role-apply').addEventListener('click', () => {
+    if (getId('bt-role-apply').disabled) return;
+    btRoleApplying = true;
+    getId('bt-feedback').textContent = '';
+    updateBluetoothRoleButton();
+    wsSend('btrole=' + getId('bt-role').value);
+  });
+  getId('bt-route').addEventListener('change', () => {
+    btRouteDirty = getId('bt-route').value !== btCurrentRoute;
+    updateBluetoothRouteButton();
+  });
+  getId('bt-route-apply').addEventListener('click', () => {
+    if (getId('bt-route-apply').disabled) return;
+    btRouteRequested = getId('bt-route').value;
+    btRouteSettling = btRouteRequested !== '2';
+    getId('bt-feedback').textContent = '';
+    updateBluetoothRouteButton();
+    updateBluetoothDevicesBusy();
+    wsSend('btsourcelocal=' + btRouteRequested);
+  });
+  getId('bt-autoconn').addEventListener('click', () => {
+    if (getId('bt-autoconn').disabled) return;
+    btAutoConnectRequested = getId('bt-autoconn').classList.contains('checked') ? 0 : 1;
+    getId('bt-feedback').textContent = '';
+    getId('bt-autoconn').disabled = true;
+    wsSend('btautoconn=' + btAutoConnectRequested);
+    setTimeout(() => {
+      if (btAutoConnectRequested === null) return;
+      btAutoConnectRequested = null;
+      updateBluetoothAutoConnect();
+    }, 5000);
+  });
+  getId('bt-dialog-close').addEventListener('click', () => getId('bt-device-dialog').close());
+  getId('bt-dialog-forget').addEventListener('click', () => {
+    getId('bt-feedback').textContent = '';
+    wsSend('btforget=' + getId('bt-dialog-address').textContent);
+    getId('bt-device-dialog').close();
+  });
+  getId('bt-discoverable').addEventListener('click', () => {
+    if (getId('bt-discoverable').disabled) return;
+    btDiscoverabilityRequested = btInputState.discoverable === 1 ? 0 : 1;
+    getId('bt-feedback').textContent = '';
+    updateBluetoothDiscoverability();
+    wsSend('btpair=' + btDiscoverabilityRequested);
+  });
+  for (const id of ['bt-input-refresh', 'bt-output-refresh']) {
+    getId(id).addEventListener('click', () => {
+      if (getId(id).disabled) return;
+      btRefreshRequested = true;
+      btRefreshAcknowledged = false;
+      getId('bt-feedback').textContent = '';
+      updateBluetoothRefreshButtons();
+      wsSend('btinputrefresh=1');
+    });
+  }
+  const actions = {
+    'bt-scan': () => 'btscan=1',
+    'bt-scan-stop': () => 'btstopscan=1'
+  };
+  Object.keys(actions).forEach(id => getId(id).addEventListener('click', () => {
+    getId('bt-feedback').textContent = '';
+    wsSend(actions[id]());
+  }));
+}
 function onMessage(event) {
   if (window.location.pathname === '/dlna.html') { //DLNA mod
     return;
   }
   try{
     const data = JSON.parse(escapeData(event.data));
+    if (bluetoothMessage(data)) return;
+    if (window.location.pathname === '/bt.html') return;
     /*ir*/
     if(typeof data.ircode !== 'undefined'){
       getId('protocol').innerText=data.protocol;
@@ -118,13 +612,18 @@ function onMessage(event) {
     }
     if(typeof data.playermode !== 'undefined') { //Web, SD, DLNA
       const prevSource = currentSource;
+      const wasBluetooth = modebt;
       modesd = data.playermode=='modesd';
       modedlna = data.playermode=='modedlna';
+      modebt = data.playermode=='modebt';
+      if (modebt !== wasBluetooth) bluetoothSignal = null;
+      signalIsBluetooth = modebt;
+      updatePlayerSignal();
       setSourceButtons(data.playermode);
       if(modesd || modedlna) showById(['bitinfo'],['snuffle']);
       else showById(['bitinfo'],['timelinesvg','soundsvg','snuffle']);
       getId('toggleplaylist').classList.toggle('hidden', !(modesd || modedlna));
-      getId('editplaylist').classList.toggle('hidden', modesd);
+      getId('editplaylist').classList.toggle('hidden', modesd || modebt);
       showById(['volslider'],['sdslider']);
       updateToggleIcon();
       getId('editplaylist').classList.remove('active');
@@ -134,14 +633,19 @@ function onMessage(event) {
       // Repeated playermode messages arrive in bursts; load the playlist once after a source change.
       if(prevSource!=currentSource){
         if(playlistTimer) clearTimeout(playlistTimer);
-        playlistTimer = setTimeout(function(){
-          playlistTimer = null;
-          generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
-        }, 250);
+        playlistTimer = null;
+        if (!modebt) {
+          playlistTimer = setTimeout(function(){
+            playlistTimer = null;
+            generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
+          }, 250);
+        }
       }
       // Add hiding elements with modeweb class in SD mode
       classEach('modeweb', function(el){ el.classList.toggle('hidden', modesd); });
-      getId('searchradio').classList.toggle('hidden', modesd || modedlna);
+      classEach('bt-radio-only', function(el){ el.classList.toggle('hidden', modebt || (modesd && el.classList.contains('modeweb'))); });
+      getId('editplaylist').classList.toggle('hidden', modesd || modebt);
+      getId('searchradio').classList.toggle('hidden', modesd || modedlna || modebt);
       return;
     }
     if(typeof data.sdinit !== 'undefined') {
@@ -182,13 +686,30 @@ function onMessage(event) {
       return;
     }
     if(typeof data.payload !== 'undefined'){
+      if (typeof data.btSignalActive === 'boolean')
+        signalIsBluetooth = data.btSignalActive;
       data.payload.forEach(item=> {
+        if (item.id === 'rssi') {
+          wifiSignal = item.value;
+          if (getId('signal-label')) updatePlayerSignal();
+          else setupElement(item.id, item.value);
+          return;
+        }
+        if (item.id === 'btrssi') {
+          bluetoothSignal = typeof item.value === 'number' &&
+            item.value < 0 && item.value > -127 ? item.value : null;
+          updatePlayerSignal();
+          return;
+        }
         setupElement(item.id, item.value);
       });
     }else{
       if(typeof data.current !== 'undefined') { setCurrentItem(data.current); return; }
       if(typeof data.file !== 'undefined') { generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime()); wsSend('submitplaylistdone=1'); return; }
-      if(typeof data.act !== 'undefined'){ data.act.forEach(showclass=> { classEach(showclass, function(el) { el.classList.remove("hidden"); }); }); return; }
+      if(typeof data.act !== 'undefined'){
+        data.act.forEach(showclass=> { classEach(showclass, function(el) { el.classList.remove("hidden"); }); });
+        return;
+      }
       Object.keys(data).forEach(key=>{
         setupElement(key, data[key]);
       });
@@ -791,11 +1312,18 @@ function hideSpinner(){
   getId("content").classList.remove("hidden");
 }
 function setSourceButtons(mode){
-  currentSource = mode=='modesd' ? 'sd' : (mode=='modedlna' ? 'dlna' : 'web');
-  ['web','sd','dlna'].forEach(s=>{
+  currentSource = mode=='modebt' ? 'bt' : mode=='modesd' ? 'sd' : (mode=='modedlna' ? 'dlna' : 'web');
+  ['web','sd','dlna','bt'].forEach(s=>{
     const b = getId('src-'+s);
     if(b) b.classList.toggle('active', s==currentSource);
   });
+}
+function initBluetoothSourceButton() {
+  const button = getId('src-bt');
+  const available = typeof btSupported !== 'undefined' && !!btSupported;
+  button.classList.toggle('disabled', !available);
+  button.setAttribute('aria-disabled', String(!available));
+  button.title = available ? 'Bluetooth settings' : 'Bluetooth unavailable';
 }
 async function switchSource(src){
   const dlnaOk = typeof dlnaSupported !== 'undefined' && dlnaSupported;
@@ -845,6 +1373,12 @@ function playPreview(root) {
   audiopreview.addEventListener("canplay", onCanPlay, { once: true });
   audiopreview.addEventListener("error", onError, { once: true });
 }
+function loadLogo(){
+  return fetch('logo.svg').then(r => r.ok ? r.text() : '').then(svg => {
+    const logo = getId('logo');
+    if(svg && logo) logo.innerHTML = svg;
+  }).catch(() => {});
+}
 function continueLoading(mode){
   if(loaded) return;
   if(typeof mode === 'undefined' || !mode) mode = 'ap';
@@ -852,21 +1386,22 @@ function continueLoading(mode){
   if(mode=="player" || pathname=='/wifiset'){
     if(['/','/index.html'].includes(pathname)){
       document.title = `${yoTitle} - Player`;
-      fetch(`player.html?${fwVersion}`).then(response => response.text()).then(player => { 
+      fetch(`player.html?${fwVersion}`, {cache: 'no-store'}).then(response => response.text()).then(player => { 
         getId('content').classList.add('idx');
         getId('content').innerHTML = player; 
-        fetch('logo.svg').then(response => response.text()).then(svg => { 
-          getId('logo').innerHTML = svg;
-          hideSpinner();
-          audiopreview = getId('audiopreview');
-          generatePlaylist(`http://${hostname}/data/playlist.csv` + "?" + new Date().getTime());
-          populateBankSelect();
+        updatePlayerSignal();
+        initBluetoothSourceButton();
+        // A logó (nagy fájl) nem blokkolja az oldal megjelenítését és a lista betöltését
+        loadLogo();
+        hideSpinner();
+        audiopreview = getId('audiopreview');
+        generatePlaylist(`http://${hostname}/data/playlist.csv` + "?" + new Date().getTime());
+        populateBankSelect();
 		  //DLNA mod
 			const dlnaBtn = document.getElementById('src-dlna');
 			if (dlnaBtn && typeof dlnaSupported !== 'undefined' && !dlnaSupported) {
 			  dlnaBtn.classList.add('hidden');
 			}
-        });
         getId("version").innerText=` | v${fwVersion}`;
         document.querySelectorAll('input[type="range"]').forEach(sl => { fillSlider(sl); });
         wsSend('getindex=1');
@@ -877,10 +1412,8 @@ function continueLoading(mode){
       document.title = `${yoTitle} - Settings`;
       fetch(`options.html?${fwVersion}`).then(response => response.text()).then(options => {
         getId('content').innerHTML = options; 
-        fetch('logo.svg').then(response => response.text()).then(svg => { 
-          getId('logo').innerHTML = svg;
-          hideSpinner();
-        });
+        loadLogo();
+        hideSpinner();
         getId("version").innerText=` | v${fwVersion}`;
         document.querySelectorAll('input[type="range"]').forEach(sl => { fillSlider(sl); });
         wsSend('getsystem=1');
@@ -918,10 +1451,8 @@ function continueLoading(mode){
       document.title = `${yoTitle} - Wi-Fi Settings`;
       fetch(`wifiset.html?${fwVersion}`).then(response => response.text()).then(wifiset => {
         getId('content').innerHTML = wifiset;
-        fetch('logo.svg').then(response => response.text()).then(svg => {
-          getId('logo').innerHTML = svg;
-          hideSpinner();
-        });
+        loadLogo();
+        hideSpinner();
         getId("version").innerText=` | v${fwVersion}`;
         getWiFi(`http://${hostname}/data/wifi.csv`+"?"+new Date().getTime());
         wsSend('getsystem=1');
@@ -937,10 +1468,8 @@ function continueLoading(mode){
       fetch(`updform.html?${fwVersion}`).then(response => response.text()).then(updform => {
         getId('content').classList.add('upd');
         getId('content').innerHTML = updform; 
-        fetch('logo.svg').then(response => response.text()).then(svg => { 
-          getId('logo').innerHTML = svg;
-          hideSpinner();
-        });
+        loadLogo();
+        hideSpinner();
         getId("version").innerText=` | v${fwVersion}`;
       });
     }
@@ -950,11 +1479,9 @@ function continueLoading(mode){
         loadCSS(`ir.css?${fwVersion}`);
         getId('content').innerHTML = ircontent; 
         loadJS(`ir.js?${fwVersion}`, () => {
-          fetch('logo.svg').then(response => response.text()).then(svg => { 
-            getId('logo').innerHTML = svg;
-            initControls();
-            hideSpinner();
-          });
+          loadLogo();
+          initControls();
+          hideSpinner();
         });
         getId("version").innerText=` | v${fwVersion}`;
       });
@@ -966,10 +1493,8 @@ function continueLoading(mode){
         .then(r => r.text())
         .then(html => {
           getId('content').innerHTML = html;
-          fetch('logo.svg').then(r => r.text()).then(svg => {
-            getId('logo').innerHTML = svg;
-            hideSpinner();
-          });
+          loadLogo();
+          hideSpinner();
           getId("version").innerText = ` | v${fwVersion}`;
         });
     }
@@ -979,14 +1504,8 @@ function continueLoading(mode){
       return response.text();
     }).then(wifiset => {
       getId('content').innerHTML = wifiset;
-      fetch('logo.svg').then(response => {
-        if (!response.ok) return '';
-        return response.text();
-      }).then(svg => {
-        if (svg) getId('logo').innerHTML = svg;
-      }).finally(() => {
-        hideSpinner();
-      });
+      loadLogo();
+      hideSpinner();
       getId("version").innerText=` | v${fwVersion}`;
       getWiFi(`http://${hostname}/data/wifi.csv`+"?"+new Date().getTime());
       wsSend('getsystem=1');
@@ -1041,6 +1560,9 @@ function continueLoading(mode){
           case "fwupdate": window.location.href=`http://${hostname}/update.html`; break;
           case "webboard": window.location.href=`http://${hostname}/webboard`; break;
           case "themeeditor": window.location.href=`http://${hostname}/theme-editor.html`; break;
+          case "btsettings":
+            if (typeof btSupported !== 'undefined' && btSupported) window.location.href='bt.html';
+            break;
           case "setupir": window.location.href=`http://${hostname}/ir.html`; break;
           case "wifiset": window.location.href=`http://${hostname}/wifiset`; break;
           case "wifisetback": window.location.href=`http://${hostname}/settings.html`; break;

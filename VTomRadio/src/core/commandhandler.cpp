@@ -8,6 +8,9 @@
 #include "clock_tts.h"
 #include "controls.h"
 #include "fonts.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#endif
 //#include "../displays/display_select.h"
 #include "../plugins/backlight/backlight.h"
 
@@ -30,11 +33,17 @@ static bool parseClockTtsTimeToMinutes(const char* value, uint16_t& outMinutes) 
 bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
     Serial.printf("commandhandler.cpp--> command: %s, value: %s, cId: %d \n", command, value, cid);
     if (strEquals(command, "start")) {
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) { bluetooth.play(); return true; }
+#endif
         // Serial.printf("commandhandler.cpp--> START \n");
         player.sendCommand({PR_PLAY, config.lastStation()});
         return true;
     }
     if (strEquals(command, "stop")) {
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) { bluetooth.pause(); return true; }
+#endif
         // Serial.printf("commandhandler.cpp--> STOP \n");
         player.sendCommand({PR_STOP, 0});
         return true;
@@ -53,10 +62,16 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         return true;
     }
     if (strEquals(command, "prev")) {
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) { bluetooth.prev(); return true; }
+#endif
         player.prev();
         return true;
     }
     if (strEquals(command, "next")) {
+#ifdef USE_BLUETOOTH
+        if (config.getMode() == PM_BLUETOOTH) { bluetooth.next(); return true; }
+#endif
         player.next();
         return true;
     }
@@ -148,6 +163,61 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         netserver.requestOnChange(GETCONTROLS, cid);
         return true;
     }
+#ifdef USE_BLUETOOTH
+    if (strEquals(command, "btrole")) {
+        if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0) {
+            log_w("##[BT]# invalid role requested: %s", value);
+            bluetooth.publishInputUiSnapshot(cid, "Invalid Bluetooth role.", true);
+            return false;
+        }
+        const bool sink = value[0] == '0';
+        const bool alreadySelected = sink
+            ? config.getMode() == PM_BLUETOOTH && bluetooth.moduleRole() == BT_ROLE_SINK &&
+              bluetooth.bridgeRunningOrPending()
+            : config.getMode() != PM_BLUETOOTH && bluetooth.moduleRole() == BT_ROLE_SOURCE;
+        if (!alreadySelected &&
+            !bluetooth.requestRole(sink ? BT_ROLE_SINK : BT_ROLE_SOURCE,
+                                   sink ? PM_BLUETOOTH : PM_WEB)) {
+            bluetooth.publishInputUiSnapshot(cid, "Role change rejected; check module and player status.", true);
+            return true;
+        }
+        bluetooth.publishSourceUiSnapshot(cid);
+        return true;
+    }
+    if (strEquals(command, "getbtinput") || strEquals(command, "btinputrefresh")) {
+        bluetooth.requestInputUiRefresh(cid);
+        return true;
+    }
+    if (strEquals(command, "btalias")) return bluetooth.setInputAlias(value, cid);
+    if (strEquals(command, "btpair")) return bluetooth.setInputDiscoverable(atoi(value) != 0, cid);
+    if (strEquals(command, "btforget")) return bluetooth.forgetInputPairedDevice(value, cid);
+    if (strEquals(command, "btsourcelocal")) {
+        char* end = nullptr;
+        const long mode = strtol(value, &end, 10);
+        if (end == value || *end != '\0' || mode < 0 || mode > BT_SOURCE_OUTPUT_LOCAL_ONLY) {
+            log_w("##[BT]# invalid output route: %s", value);
+            return false;
+        }
+        if (!bluetooth.setSourceOutputMode(static_cast<uint8_t>(mode), cid)) return false;
+        config.saveValue(&config.store.btSourceLocalDac, static_cast<uint8_t>(mode));
+        bluetooth.publishSourceUiSnapshot(cid);
+        return true;
+    }
+    if (strEquals(command, "getbtoutput")) { bluetooth.publishSourceUiSnapshot(cid); return true; }
+    if (strEquals(command, "btautoconn")) {
+        const char* end = nullptr;
+        const long enabled = strtol(value, (char**)&end, 10);
+        if (end == value || *end != '\0' || (enabled != 0 && enabled != 1)) {
+            log_w("##[BT]# invalid AUTOCONN setting: %s", value);
+            return false;
+        }
+        return bluetooth.setAutoConnect(enabled != 0, cid);
+    }
+    if (strEquals(command, "btscan")) return bluetooth.startSourceScan(BT_SOURCE_SCAN_SECONDS, cid);
+    if (strEquals(command, "btstopscan")) return bluetooth.stopSourceScan(cid);
+    if (strEquals(command, "btconnect")) return bluetooth.connectSourceDevice(value, cid);
+    if (strEquals(command, "btdisconnect")) return bluetooth.disconnectSourceDevice(cid);
+#endif
     if (strEquals(command, "getweather")) {
         netserver.requestOnChange(GETWEATHER, cid);
         return true;
@@ -344,9 +414,8 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         return true;
     }
     if (strEquals(command, "nameday")) {                                         // "nameday"  itt veszi át a webről a toggle értékét.
-        display.putRequest(CLEARALLBITRATE);                                     // Törli mindkét bitratewidget és a nameday területet.
         config.saveValue(&config.store.nameday, static_cast<bool>(atoi(value))); // Elmenti a gomb beállítását
-        display.putRequest(DBITRATE);
+        display.putRequest(REFRESHNAMEDAY);
         return true;
     }
     if (strEquals(command, "clocktts")) {
@@ -476,9 +545,9 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         config.setShowweather(static_cast<bool>(atoi(value)));
         return true;
     }
-    if (strEquals(command, "rssiastext")) {
-        config.saveValue(&config.store.rssiAsText, static_cast<bool>(atoi(value)));
-        display.putRequest(SHOWRSSIMODE);
+    if (strEquals(command, "showssid")) {
+        config.saveValue(&config.store.showSsid, static_cast<bool>(atoi(value)));
+        display.putRequest(NEWIP);
         return true;
     }
     if (strEquals(command, "lat")) {
@@ -536,8 +605,14 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
     }
 
 #if IR_PIN != 255
-    if (strEquals(command, "irbtn")) { // Gombok  value: 0-18 
-        config.setIrBtn(atoi(value));
+    if (strEquals(command, "irbtn")) {
+        char* end = nullptr;
+        const long button = strtol(value, &end, 10);
+        if (end == value || *end != '\0' || button < -1 || button >= IR_BUTTON_COUNT) {
+            log_w("Invalid IR button: %s", value);
+            return false;
+        }
+        config.setIrBtn(static_cast<int>(button));
         return true;
     }
     if (strEquals(command, "chkid")) { // A három IR bank chkid, value: 0, 1 vagy 2

@@ -79,15 +79,20 @@ struct VolumeWidgetConfig {
     uint8_t border;
 };
 
+struct BtWidgetConfig {
+    uint16_t left, top, width, height;
+};
+
 struct WifiWidgetConfig {
     uint16_t    left;
     uint16_t    top;
     uint16_t    width;
     uint16_t    height;
-    const char* image1;
-    const char* image2;
-    const char* image3;
-    const char* image4;
+    const char* image1 = nullptr;
+    const char* image2 = nullptr;
+    const char* image3 = nullptr;
+    const char* image4 = nullptr;
+    bool        steppedBars = false;
 };
 
 struct ImageWidgetConfig {

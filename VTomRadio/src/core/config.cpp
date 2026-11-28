@@ -8,6 +8,10 @@
 #include "controls.h"
 #include "timekeeper.h"
 #include "rtcsupport.h"
+#include "i2c_bus_config.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#endif
 #include "../displays/tools/language.h"
 #include "driver/rtc_io.h"
 #ifdef USE_SD
@@ -109,8 +113,12 @@ void u8fix(char* src) { // Ha az utolsó tőbbájtos karakter (ékezetes) utols�
 bool Config::_isFSempty() {
     // Base names without .gz — accepts both compressed and plain uploads
     const char*   reqiredFiles[] = {"dragpl.js", "ir.css",    "irrecord.html", "ir.js",     "logo.svg",          "options.html", "player.html",
-                                    "script.js", "style.css", "updform.html",  "theme.css", "theme-editor.html", "volcurve.html", "wifiset.html"};
-    const uint8_t reqiredFilesSize = 14;
+                                    "script.js", "style.css", "updform.html",  "theme.css", "theme-editor.html", "volcurve.html", "wifiset.html"
+#ifdef USE_BLUETOOTH
+                                    , "bt.html"
+#endif
+    };
+    const size_t reqiredFilesSize = sizeof(reqiredFiles) / sizeof(reqiredFiles[0]);
     char          fullpath[32];
     if (LittleFS.exists("/www/settings.html")) { LittleFS.remove("/www/settings.html"); }
     if (LittleFS.exists("/www/update.html")) { LittleFS.remove("/www/update.html"); }
@@ -118,7 +126,7 @@ bool Config::_isFSempty() {
     if (LittleFS.exists("/www/ir.html")) { LittleFS.remove("/www/ir.html"); }
     if (LittleFS.exists("/www/elogo.png")) { LittleFS.remove("/www/elogo.png"); }
     if (LittleFS.exists("/www/elogo84.png")) { LittleFS.remove("/www/elogo84.png"); }
-    for (uint8_t i = 0; i < reqiredFilesSize; i++) {
+    for (size_t i = 0; i < reqiredFilesSize; i++) {
         snprintf(fullpath, sizeof(fullpath), "/www/%s", reqiredFiles[i]);
         bool plain = LittleFS.exists(fullpath);
         snprintf(fullpath, sizeof(fullpath), "/www/%s.gz", reqiredFiles[i]);
@@ -134,8 +142,8 @@ bool Config::_isFSempty() {
 void Config::init() {
     sdResumePos = 0;
     /*----- I2C init -----*/
-#if (RTC_MODULE == DS3231) || (TS_MODEL == TS_MODEL_FT6X36) || (TS_MODEL == TS_MODEL_GT911) || (TS_MODEL == TS_MODEL_AXS15231B)
-    Serial.println("\n[INIT] Initializing I2C...");
+#if RTCSUPPORTED || I2C_TOUCH_ENABLED
+    Serial.printf("\n[INIT] Initializing I2C (SDA=%d, SCL=%d)...\n", SHARED_I2C_SDA, SHARED_I2C_SCL);
 #    if (TS_MODEL == TS_MODEL_FT6X36) && (TS_RST != 255)
     // FT6336U needs a hardware reset before it will respond on I2C
     Serial.printf("[INIT] FT6X36 reset on GPIO %d\n", TS_RST);
@@ -145,19 +153,28 @@ void Config::init() {
     digitalWrite(TS_RST, HIGH);
     delay(200);
 #    endif
-    Wire.begin(TS_SDA, TS_SCL);
-    Wire.setClock(400000);
-    Serial.println("[INIT] Scanning I2C @400kHz...");
-    uint8_t found = 0;
-    for (uint8_t addr = 1; addr < 127; addr++) {
-        Wire.beginTransmission(addr);
-        if (Wire.endTransmission() == 0) {
-            Serial.printf("  Found: 0x%02X\n", addr);
-            ++found;
-        }
+    const bool i2cReady = Wire.begin(SHARED_I2C_SDA, SHARED_I2C_SCL, 400000);
+    if (!i2cReady) {
+        Serial.println("[INIT] ERROR: I2C initialization failed.");
     }
-    if (found == 0) { Serial.println("[INIT] I2C scan found no devices."); }
-    Serial.println("[INIT] I2C scan complete.");
+    if (i2cReady) {
+        const uint32_t i2cClock = Wire.getClock();
+        if (i2cClock != 400000) {
+            Serial.printf("[INIT] WARNING: I2C clock is %lu Hz, expected 400000 Hz.\n",
+                          static_cast<unsigned long>(i2cClock));
+        }
+        Serial.printf("[INIT] Scanning I2C @%luHz...\n", static_cast<unsigned long>(i2cClock));
+        uint8_t found = 0;
+        for (uint8_t addr = 1; addr < 127; addr++) {
+            Wire.beginTransmission(addr);
+            if (Wire.endTransmission() == 0) {
+                Serial.printf("  Found: 0x%02X\n", addr);
+                ++found;
+            }
+        }
+        if (found == 0) { Serial.println("[INIT] I2C scan found no devices."); }
+        Serial.println("[INIT] I2C scan complete.");
+    }
 #endif
     // DLNA modplus
 #ifdef USE_DLNA
@@ -173,7 +190,7 @@ void Config::init() {
 #if RTCSUPPORTED
     _rtcFound = false;
     BOOTLOG("RTC begin(SDA=%d,SCL=%d)", RTC_SDA, RTC_SCL);
-    if (rtc.init()) {
+    if (i2cReady && rtc.init()) {
         BOOTLOG("done");
         _rtcFound = true;
     } else {
@@ -201,16 +218,7 @@ void Config::init() {
     }
 #endif
     bootInfo();
-    if (store.config_set != 0) { setDefaults(); }
-    if (store.version > CONFIG_VERSION) {
-        saveValue(&store.version, (uint16_t)CONFIG_VERSION, true, true);
-    } else {
-        while (store.version != CONFIG_VERSION) { _setupVersion(); }
-    }
-    if (store.vuPeakInitMarker != 0xA5) {
-        saveValue(&store.vuPeak, true, false);
-        saveValue(&store.vuPeakInitMarker, static_cast<uint8_t>(0xA5));
-    }
+    if (store.config_set != 0 || store.version != CONFIG_VERSION) { setDefaults(); }
     if (store.clockFontStyle > CLOCKFONT_STYLE_ANDROIDCLOCK) { saveValue(&store.clockFontStyle, static_cast<uint8_t>(CLOCKFONT_STYLE)); }
     if (store.clockFontStyle != CLOCKFONT_STYLE_DIGI7 && store.clockFontMono) { saveValue(&store.clockFontMono, false); }
     if (store.dateFormat > 4) { saveValue(&store.dateFormat, static_cast<uint8_t>(0)); }
@@ -223,9 +231,10 @@ void Config::init() {
 
     store.play_mode = store.play_mode & 0b11;
     // DLNA modplus
-#ifdef USE_DLNA
+#ifdef USE_BLUETOOTH
+    if (store.play_mode > PM_BLUETOOTH) { store.play_mode = PM_WEB; }
 #else
-    if (store.play_mode > 1) { store.play_mode = PM_WEB; }
+    if (store.play_mode > PM_SDCARD) { store.play_mode = PM_WEB; }
 #endif
 
     if (store.config_set != 0) { setDefaults(); }
@@ -277,25 +286,66 @@ void Config::init() {
 #endif
 }
 
-void Config::_setupVersion() {
-    uint16_t currentVersion = store.version;
-    switch (currentVersion) {
-        case 0: saveValue(&store.playlistMovingCursor, false); break;
-        case 1: saveValue(&store.encodersIndependent, false); break;
-        case 2: saveValue(&store.rssiAsText, false); break;
-        case 3: break;
-        case 4:
-            // Schema v5 removed a legacy bool before volumeCurveDb.
-            // Reset curve defaults to avoid shifted/corrupted values after upgrade.
-            for (size_t i = 0; i < 21; ++i) { saveValue(&store.volumeCurveDb[i], kDefaultVolumeCurveDb[i], false, true); }
-            break;
-        case 5: saveValue(&store.wifiMinRssi, static_cast<int8_t>(-70)); break;
+void Config::changeMode(int newmode, bool bluetoothTransition) { // DLNA mod
+#ifdef USE_BLUETOOTH
+    if (bluetooth.roleTransitionBusy() && !bluetoothTransition) {
+        log_w("##[BT]# playback mode change refused during role transition");
+        return;
     }
-    currentVersion++;
-    saveValue(&store.version, currentVersion);
-}
-
-void Config::changeMode(int newmode) { // DLNA mod
+    const uint8_t oldMode = getMode();
+    if (newmode == -1 && oldMode == PM_BLUETOOTH) newmode = PM_WEB;
+    if (newmode == PM_BLUETOOTH || oldMode == PM_BLUETOOTH) {
+        if (newmode != PM_BLUETOOTH && newmode != PM_WEB && newmode != PM_SDCARD) {
+            log_e("##[BT]# invalid target mode %d", newmode);
+            return;
+        }
+#ifndef USE_SD
+        if (newmode == PM_SDCARD) {
+            log_e("##[BT]# SD playback is not enabled");
+            return;
+        }
+#else
+        if (newmode == PM_SDCARD && (SDC_CS == 255 || (!sdman.ready && !sdman.start()))) {
+            log_e("##[BT]# SD playback is unavailable");
+            return;
+        }
+#endif
+        if (!bluetoothTransition) {
+            const btModuleRole_e role = newmode == PM_BLUETOOTH ? BT_ROLE_SINK : BT_ROLE_SOURCE;
+            if (role != bluetooth.moduleRole() || (newmode == PM_BLUETOOTH && oldMode != PM_BLUETOOTH)) {
+                if (!bluetooth.requestRole(role, static_cast<int8_t>(newmode))) {
+                    log_e("##[BT]# role transition rejected");
+                }
+                return;
+            }
+        }
+        if (newmode == PM_BLUETOOTH) {
+            if (player.isRunning() || player.status() == PLAYING || !player.readyForWebStation()) {
+                log_e("##[BT]# refusing input mode before player is idle");
+                return;
+            }
+            saveValue(&store.play_mode, static_cast<uint8_t>(PM_BLUETOOTH));
+            display.putRequest(DBITRATE);
+            display.putRequest(SHOWVUMETER);
+            setStation("Bluetooth");
+            display.putRequest(NEWSTATION);
+            setTitle("Starting Bluetooth input...");
+            netserver.requestOnChange(GETPLAYERMODE, 0);
+            netserver.requestOnChange(MODE, 0);
+            if (!bluetooth.roleTransitionBusy() && !bluetooth.startBridge()) {
+                log_e("##[BT]# input bridge could not start");
+            }
+            return;
+        }
+        bluetooth.stopBridge();
+        saveValue(&store.play_mode, static_cast<uint8_t>(PM_WEB));
+        display.putRequest(DBITRATE);
+        display.putRequest(SHOWVUMETER);
+    }
+#endif
+#ifndef USE_BLUETOOTH
+    (void)bluetoothTransition;
+#endif
 #ifdef USE_SD
     // Encoder dupla klikk (paraméter nélküli hívás)
     if (newmode == -1) {
@@ -313,7 +363,7 @@ void Config::changeMode(int newmode) { // DLNA mod
 
     if (SDC_CS == 255 && newmode == PM_SDCARD) { return; }
 
-    if (network.status == SOFT_AP || display.mode() == LOST) {
+    if (!bluetoothTransition && (network.status == SOFT_AP || display.mode() == LOST)) {
         saveValue(&store.play_mode, (uint8_t)PM_SDCARD);
         delay(50);
         ESP.restart();
@@ -375,12 +425,43 @@ void Config::changeMode(int newmode) { // DLNA mod
     display.putRequest(NEWMODE, PLAYER);
     display.putRequest(NEWSTATION);
 #endif
+#if defined(USE_BLUETOOTH) && !defined(USE_SD)
+    if (oldMode == PM_BLUETOOTH && newmode == PM_WEB) {
+        initPlaylistMode();
+        netserver.requestOnChange(GETPLAYERMODE, 0);
+        netserver.requestOnChange(GETINDEX, 0);
+        display.putRequest(NEWMODE, PLAYER);
+        display.putRequest(NEWSTATION);
+    }
+#endif
+#ifdef USE_BLUETOOTH
+    // Leaving Bluetooth input: drop the phone's track title, which would
+    // otherwise stay on screen next to the (stopped) radio.
+    if (oldMode == PM_BLUETOOTH && getMode() != PM_BLUETOOTH && !player.isRunning()) {
+        setTitle(LANG::const_PlStopped);
+    }
+#endif
 }
 
 bool Config::selectInput(inputSource_e source) {
-    if (source == INPUT_BLUETOOTH) {
-        Serial.println("[INPUT] Bluetooth is not supported yet");
+#ifdef USE_BLUETOOTH
+    if (bluetooth.roleTransitionBusy()) {
+        Serial.println("[INPUT] Bluetooth role transition is in progress");
         return false;
+    }
+#endif
+    if (source == INPUT_BLUETOOTH) {
+#ifdef USE_BLUETOOTH
+        if (getMode() == PM_BLUETOOTH) { return true; }
+        if (!bluetooth.requestRole(BT_ROLE_SINK, PM_BLUETOOTH)) {
+            Serial.println("[INPUT] Bluetooth role transition rejected");
+            return false;
+        }
+        return true;
+#else
+        Serial.println("[INPUT] Bluetooth input is not enabled");
+        return false;
+#endif
     }
 
     if (source == INPUT_SD) {
@@ -407,6 +488,7 @@ bool Config::selectInput(inputSource_e source) {
         }
 #endif
         netserver.requestOnChange(GETPLAYERMODE, 0);
+        if (!resume && player.status() == STOPPED) { setTitle(LANG::const_PlStopped); }
         if (resume && !player.sendCommand({PR_PLAY, store.lastSdStation})) {
             Serial.println("[INPUT] Failed to queue SD playback");
             return false;
@@ -421,6 +503,11 @@ bool Config::selectInput(inputSource_e source) {
     }
 
 #ifdef USE_DLNA
+    if (source == INPUT_DLNA && !LittleFS.exists(PLAYLIST_DLNA_PATH)) {
+        Serial.println("[INPUT] DLNA playlist is unavailable");
+        return false;
+    }
+    const uint8_t previousSource = store.playlistSource;
     const bool modeChange = getMode() != PM_WEB;
     const bool sourceChange = !modeChange && isDlnaMode() != (source == INPUT_DLNA);
     if (!modeChange && !sourceChange) { return true; }
@@ -461,7 +548,16 @@ bool Config::selectInput(inputSource_e source) {
 
     if (modeChange) {
         changeMode(PM_WEB);
-        if (getMode() != PM_WEB) { return false; }
+        if (getMode() != PM_WEB) {
+#ifdef USE_DLNA
+            if (store.playlistSource != previousSource) {
+                store.playlistSource = previousSource;
+                saveValue(&store.playlistSource, previousSource);
+            }
+#endif
+            Serial.println("[INPUT] Failed to switch to web playback mode");
+            return false;
+        }
     } else {
         initPlaylistMode();
         display.putRequest(NEWSTATION);
@@ -469,6 +565,7 @@ bool Config::selectInput(inputSource_e source) {
     }
 
     netserver.requestOnChange(GETPLAYERMODE, 0);
+    if (!resume && player.status() == STOPPED) { setTitle(LANG::const_PlStopped); }
     if (resume && !player.sendCommand({PR_PLAY, lastStation()})) {
         Serial.println("[INPUT] Failed to queue playback after source change");
         return false;
@@ -567,6 +664,14 @@ void Config::setSDpos(uint32_t val) {
 
 void Config::initPlaylistMode() {
     uint16_t _lastStation = 0;
+#ifdef USE_BLUETOOTH
+    if (getMode() == PM_BLUETOOTH) {
+        setStation("Bluetooth");
+        setTitle("Starting Bluetooth input...");
+        _bootDone = true;
+        return;
+    }
+#endif
 
 #ifdef USE_SD
     if (getMode() == PM_SDCARD) {
@@ -616,7 +721,7 @@ void Config::initPlaylistMode() {
 void Config::_initHW() {
     loadTheme();
 #if IR_PIN != 255
-    eepromRead(EEPROM_START_IR, ircodes);
+    loadIR();
 #endif
 #if BRIGHTNESS_PIN != 255
     gpio_hold_dis((gpio_num_t)BRIGHTNESS_PIN); // ← add (MB)
@@ -663,9 +768,6 @@ void Config::_setDefaultTheme() {
     theme.ch = color565(COLOR_CH);
     theme.ch_bg = color565(COLOR_CH_BG);
     theme.ch_border = color565(COLOR_CH_BORDER);
-    theme.rssi = color565(COLOR_RSSI);
-    theme.rssi_bg = color565(COLOR_RSSI_BG);
-    theme.rssi_border = color565(COLOR_RSSI_BORDER);
     /*----- BITRATE WIDGET -----*/
     theme.bitrate = color565(COLOR_BITRATE);
     /*----- VU WIDGET -----*/
@@ -675,15 +777,15 @@ void Config::_setDefaultTheme() {
     theme.vupeak = color565(COLOR_VU_PEAK);
     theme.vulrbox = color565(COLOR_VU_LRBOX);
     theme.vulrtext = color565(COLOR_VU_LRTEXT);
-    /*----- PLAYLIST WIDGET-----*/
+    /*----- PLAYLIST LVGL-----*/
+    theme.plheader = color565(COLOR_PL_HEADER);
+    theme.headerline = color565(COLOR_PL_HEADER_LINE);
+    theme.playlist[0] = color565(COLOR_PLAYLIST_1);
+    theme.playlist[1] = color565(COLOR_PLAYLIST_2);
+    theme.playlist[2] = color565(COLOR_PLAYLIST_3);
     theme.plcurrent = color565(COLOR_PL_CURRENT);
-    theme.plcurrentbg = color565(COLOR_PL_CURRENT_BG);
     theme.plcurrentfill = color565(COLOR_PL_CURRENT_FILL);
-    theme.playlist[0] = color565(COLOR_PLAYLIST_0);
-    theme.playlist[1] = color565(COLOR_PLAYLIST_1);
-    theme.playlist[2] = color565(COLOR_PLAYLIST_2);
-    theme.playlist[3] = color565(COLOR_PLAYLIST_3);
-    theme.playlist[4] = color565(COLOR_PLAYLIST_4);
+    theme.plfooter = color565(COLOR_PL_FOOTER);
     /*----- PRESETS -----*/
     theme.prst_button = color565(COLOR_PRST_BUTTON);
     theme.prst_card = color565(COLOR_PRST_CARD);
@@ -694,6 +796,18 @@ void Config::_setDefaultTheme() {
     theme.prst_title2 = color565(COLOR_PRST_TITLE_2);
     theme.prst_title3 = color565(COLOR_PRST_TITLE_3);
     theme.prst_line = color565(COLOR_PRST_LINE);
+    /*----- BT CARDS -----*/
+    theme.bt_background = color565(COLOR_BT_BACKGROUND);
+    theme.bt_card = color565(COLOR_BT_CARD);
+    theme.bt_border = color565(COLOR_BT_BORDER);
+    theme.bt_focus = color565(COLOR_BT_FOCUS);
+    theme.bt_text = color565(COLOR_BT_TEXT);
+    theme.bt_muted = color565(COLOR_BT_MUTED);
+    theme.bt_connected = color565(COLOR_BT_CONNECTED);
+    theme.bt_icon = color565(COLOR_BT_ICON);
+    theme.bt_button = color565(COLOR_BT_BUTTON);
+    theme.bt_codec_bg = color565(COLOR_BT_CODEC_BG);
+    theme.bt_codec_text = color565(COLOR_BT_CODEC_TEXT);
     /*----- VOLUME WIDGET -----*/
     theme.vol_bg = color565(COLOR_VOL_BG);
     theme.vol_border = color565(COLOR_VOL_BORDER);
@@ -710,6 +824,10 @@ void Config::_setDefaultTheme() {
     theme.wifi_low_mid = color565(COLOR_WIFI_LOW_MID);
     theme.wifi_mid = color565(COLOR_WIFI_MID);
     theme.wifi_high = color565(COLOR_WIFI_HIGH);
+    /*----- BT WIDGET -----*/
+    theme.bt_widget_bg = color565(COLOR_BT_WIDGET_BG);
+    theme.bt_widget_inactive = color565(COLOR_BT_WIDGET_INACTIVE);
+    theme.bt_widget_active = color565(COLOR_BT_WIDGET_ACTIVE);
 }
 
 bool Config::setThemeColorByName(const char* name, uint8_t r, uint8_t g, uint8_t b) {
@@ -772,6 +890,9 @@ bool Config::setThemeColorByName(const char* name, uint8_t r, uint8_t g, uint8_t
     SET_THEME_COLOR("wifi_low_mid", wifi_low_mid);
     SET_THEME_COLOR("wifi_mid", wifi_mid);
     SET_THEME_COLOR("wifi_high", wifi_high);
+    SET_THEME_COLOR("bt_widget_bg", bt_widget_bg);
+    SET_THEME_COLOR("bt_widget_inactive", bt_widget_inactive);
+    SET_THEME_COLOR("bt_widget_active", bt_widget_active);
     SET_THEME_COLOR("ip_text", ip);
     SET_THEME_COLOR("ip", ip);
     SET_THEME_COLOR("ip_bg", ip_bg);
@@ -780,17 +901,13 @@ bool Config::setThemeColorByName(const char* name, uint8_t r, uint8_t g, uint8_t
     SET_THEME_COLOR("ch", ch);
     SET_THEME_COLOR("ch_bg", ch_bg);
     SET_THEME_COLOR("ch_border", ch_border);
-    SET_THEME_COLOR("rssi_text", rssi);
-    SET_THEME_COLOR("rssi", rssi);
-    SET_THEME_COLOR("rssi_bg", rssi_bg);
-    SET_THEME_COLOR("rssi_border", rssi_border);
     SET_THEME_COLOR("buffer", buffer);
     SET_THEME_COLOR("pl_current", plcurrent);
     SET_THEME_COLOR("plcurrent", plcurrent);
-    SET_THEME_COLOR("pl_current_bg", plcurrentbg);
-    SET_THEME_COLOR("plcurrentbg", plcurrentbg);
+    SET_THEME_COLOR("pl_header", plheader);
     SET_THEME_COLOR("pl_current_fill", plcurrentfill);
     SET_THEME_COLOR("plcurrentfill", plcurrentfill);
+    SET_THEME_COLOR("header_line", headerline);
     SET_THEME_COLOR("prst_button", prst_button);
     SET_THEME_COLOR("prst_card", prst_card);
     SET_THEME_COLOR("prst_accent", prst_accent);
@@ -800,27 +917,34 @@ bool Config::setThemeColorByName(const char* name, uint8_t r, uint8_t g, uint8_t
     SET_THEME_COLOR("prst_title2", prst_title2);
     SET_THEME_COLOR("prst_title3", prst_title3);
     SET_THEME_COLOR("prst_line", prst_line);
+    SET_THEME_COLOR("bt_background", bt_background);
+    SET_THEME_COLOR("bt_card", bt_card);
+    SET_THEME_COLOR("bt_border", bt_border);
+    SET_THEME_COLOR("bt_focus", bt_focus);
+    SET_THEME_COLOR("bt_text", bt_text);
+    SET_THEME_COLOR("bt_muted", bt_muted);
+    SET_THEME_COLOR("bt_connected", bt_connected);
+    SET_THEME_COLOR("bt_icon", bt_icon);
+    SET_THEME_COLOR("bt_button", bt_button);
+    SET_THEME_COLOR("bt_codec_bg", bt_codec_bg);
+    SET_THEME_COLOR("bt_codec_text", bt_codec_text);
 
 #undef SET_THEME_COLOR
 
-    if (equalsIgnoreCase(name, "playlist_0") || equalsIgnoreCase(name, "playlist0")) {
+    if (equalsIgnoreCase(name, "playlist_1") || equalsIgnoreCase(name, "playlist1")) {
         theme.playlist[0] = c;
         return true;
     }
-    if (equalsIgnoreCase(name, "playlist_1") || equalsIgnoreCase(name, "playlist1")) {
+    if (equalsIgnoreCase(name, "playlist_2") || equalsIgnoreCase(name, "playlist2")) {
         theme.playlist[1] = c;
         return true;
     }
-    if (equalsIgnoreCase(name, "playlist_2") || equalsIgnoreCase(name, "playlist2")) {
+    if (equalsIgnoreCase(name, "playlist_3") || equalsIgnoreCase(name, "playlist3")) {
         theme.playlist[2] = c;
         return true;
     }
-    if (equalsIgnoreCase(name, "playlist_3") || equalsIgnoreCase(name, "playlist3")) {
-        theme.playlist[3] = c;
-        return true;
-    }
-    if (equalsIgnoreCase(name, "playlist_4") || equalsIgnoreCase(name, "playlist4")) {
-        theme.playlist[4] = c;
+    if (equalsIgnoreCase(name, "pl_footer")) {
+        theme.plfooter = c;
         return true;
     }
 
@@ -886,6 +1010,9 @@ bool Config::getThemeColorByName(const char* name, uint16_t& color) const {
     GET_THEME_COLOR("wifi_low_mid", wifi_low_mid);
     GET_THEME_COLOR("wifi_mid", wifi_mid);
     GET_THEME_COLOR("wifi_high", wifi_high);
+    GET_THEME_COLOR("bt_widget_bg", bt_widget_bg);
+    GET_THEME_COLOR("bt_widget_inactive", bt_widget_inactive);
+    GET_THEME_COLOR("bt_widget_active", bt_widget_active);
     GET_THEME_COLOR("ip_text", ip);
     GET_THEME_COLOR("ip", ip);
     GET_THEME_COLOR("ip_bg", ip_bg);
@@ -894,17 +1021,13 @@ bool Config::getThemeColorByName(const char* name, uint16_t& color) const {
     GET_THEME_COLOR("ch", ch);
     GET_THEME_COLOR("ch_bg", ch_bg);
     GET_THEME_COLOR("ch_border", ch_border);
-    GET_THEME_COLOR("rssi_text", rssi);
-    GET_THEME_COLOR("rssi", rssi);
-    GET_THEME_COLOR("rssi_bg", rssi_bg);
-    GET_THEME_COLOR("rssi_border", rssi_border);
     GET_THEME_COLOR("buffer", buffer);
     GET_THEME_COLOR("pl_current", plcurrent);
     GET_THEME_COLOR("plcurrent", plcurrent);
-    GET_THEME_COLOR("pl_current_bg", plcurrentbg);
-    GET_THEME_COLOR("plcurrentbg", plcurrentbg);
+    GET_THEME_COLOR("pl_header", plheader);
     GET_THEME_COLOR("pl_current_fill", plcurrentfill);
     GET_THEME_COLOR("plcurrentfill", plcurrentfill);
+    GET_THEME_COLOR("header_line", headerline);
     GET_THEME_COLOR("prst_button", prst_button);
     GET_THEME_COLOR("prst_card", prst_card);
     GET_THEME_COLOR("prst_accent", prst_accent);
@@ -914,27 +1037,34 @@ bool Config::getThemeColorByName(const char* name, uint16_t& color) const {
     GET_THEME_COLOR("prst_title2", prst_title2);
     GET_THEME_COLOR("prst_title3", prst_title3);
     GET_THEME_COLOR("prst_line", prst_line);
+    GET_THEME_COLOR("bt_background", bt_background);
+    GET_THEME_COLOR("bt_card", bt_card);
+    GET_THEME_COLOR("bt_border", bt_border);
+    GET_THEME_COLOR("bt_focus", bt_focus);
+    GET_THEME_COLOR("bt_text", bt_text);
+    GET_THEME_COLOR("bt_muted", bt_muted);
+    GET_THEME_COLOR("bt_connected", bt_connected);
+    GET_THEME_COLOR("bt_icon", bt_icon);
+    GET_THEME_COLOR("bt_button", bt_button);
+    GET_THEME_COLOR("bt_codec_bg", bt_codec_bg);
+    GET_THEME_COLOR("bt_codec_text", bt_codec_text);
 
 #undef GET_THEME_COLOR
 
-    if (equalsIgnoreCase(name, "playlist_0") || equalsIgnoreCase(name, "playlist0")) {
+    if (equalsIgnoreCase(name, "playlist_1") || equalsIgnoreCase(name, "playlist1")) {
         color = theme.playlist[0];
         return true;
     }
-    if (equalsIgnoreCase(name, "playlist_1") || equalsIgnoreCase(name, "playlist1")) {
+    if (equalsIgnoreCase(name, "playlist_2") || equalsIgnoreCase(name, "playlist2")) {
         color = theme.playlist[1];
         return true;
     }
-    if (equalsIgnoreCase(name, "playlist_2") || equalsIgnoreCase(name, "playlist2")) {
+    if (equalsIgnoreCase(name, "playlist_3") || equalsIgnoreCase(name, "playlist3")) {
         color = theme.playlist[2];
         return true;
     }
-    if (equalsIgnoreCase(name, "playlist_3") || equalsIgnoreCase(name, "playlist3")) {
-        color = theme.playlist[3];
-        return true;
-    }
-    if (equalsIgnoreCase(name, "playlist_4") || equalsIgnoreCase(name, "playlist4")) {
-        color = theme.playlist[4];
+    if (equalsIgnoreCase(name, "pl_footer")) {
+        color = theme.plfooter;
         return true;
     }
 
@@ -944,6 +1074,8 @@ bool Config::getThemeColorByName(const char* name, uint16_t& color) const {
 bool Config::applyThemeCsv(const char* csvData) {
     if (!csvData) { return false; }
     bool        changed = false;
+    bool        hasHeaderLine = false;
+    bool        hasPlaylist3 = false;
     char        line[160];
     const char* p = csvData;
 
@@ -983,9 +1115,14 @@ bool Config::applyThemeCsv(const char* csvData) {
         long bv = strtol(bs, &end, 10);
         if (end == bs) { continue; }
 
-        if (setThemeColorByName(name, clampChannel(rv), clampChannel(gv), clampChannel(bv))) { changed = true; }
+        if (setThemeColorByName(name, clampChannel(rv), clampChannel(gv), clampChannel(bv))) {
+            changed = true;
+            if (equalsIgnoreCase(name, "header_line")) { hasHeaderLine = true; }
+            if (equalsIgnoreCase(name, "playlist_3") || equalsIgnoreCase(name, "playlist3")) { hasPlaylist3 = true; }
+        }
     }
 
+    if (!hasHeaderLine && hasPlaylist3) { theme.headerline = theme.playlist[2]; }
     return changed;
 }
 
@@ -1055,24 +1192,24 @@ bool Config::saveThemeToFile() {
     writeColor("wifi_low_mid", theme.wifi_low_mid);
     writeColor("wifi_mid", theme.wifi_mid);
     writeColor("wifi_high", theme.wifi_high);
+    writeColor("bt_widget_bg", theme.bt_widget_bg);
+    writeColor("bt_widget_inactive", theme.bt_widget_inactive);
+    writeColor("bt_widget_active", theme.bt_widget_active);
     writeColor("ip", theme.ip);
     writeColor("ip_bg", theme.ip_bg);
     writeColor("ip_border", theme.ip_border);
     writeColor("ch", theme.ch);
     writeColor("ch_bg", theme.ch_bg);
     writeColor("ch_border", theme.ch_border);
-    writeColor("rssi", theme.rssi);
-    writeColor("rssi_bg", theme.rssi_bg);
-    writeColor("rssi_border", theme.rssi_border);
     writeColor("buffer", theme.buffer);
     writeColor("pl_current", theme.plcurrent);
-    writeColor("pl_current_bg", theme.plcurrentbg);
+    writeColor("pl_header", theme.plheader);
     writeColor("pl_current_fill", theme.plcurrentfill);
-    writeColor("playlist_0", theme.playlist[0]);
-    writeColor("playlist_1", theme.playlist[1]);
-    writeColor("playlist_2", theme.playlist[2]);
-    writeColor("playlist_3", theme.playlist[3]);
-    writeColor("playlist_4", theme.playlist[4]);
+    writeColor("header_line", theme.headerline);
+    writeColor("playlist_1", theme.playlist[0]);
+    writeColor("playlist_2", theme.playlist[1]);
+    writeColor("playlist_3", theme.playlist[2]);
+    writeColor("pl_footer", theme.plfooter);
     writeColor("prst_button", theme.prst_button);
     writeColor("prst_card", theme.prst_card);
     writeColor("prst_accent", theme.prst_accent);
@@ -1082,6 +1219,17 @@ bool Config::saveThemeToFile() {
     writeColor("prst_title2", theme.prst_title2);
     writeColor("prst_title3", theme.prst_title3);
     writeColor("prst_line", theme.prst_line);
+    writeColor("bt_background", theme.bt_background);
+    writeColor("bt_card", theme.bt_card);
+    writeColor("bt_border", theme.bt_border);
+    writeColor("bt_focus", theme.bt_focus);
+    writeColor("bt_text", theme.bt_text);
+    writeColor("bt_muted", theme.bt_muted);
+    writeColor("bt_connected", theme.bt_connected);
+    writeColor("bt_icon", theme.bt_icon);
+    writeColor("bt_button", theme.bt_button);
+    writeColor("bt_codec_bg", theme.bt_codec_bg);
+    writeColor("bt_codec_text", theme.bt_codec_text);
 
     file.close();
     return true;
@@ -1141,24 +1289,24 @@ String Config::themeToJson() const {
     appendColor("wifi_low_mid", theme.wifi_low_mid);
     appendColor("wifi_mid", theme.wifi_mid);
     appendColor("wifi_high", theme.wifi_high);
+    appendColor("bt_widget_bg", theme.bt_widget_bg);
+    appendColor("bt_widget_inactive", theme.bt_widget_inactive);
+    appendColor("bt_widget_active", theme.bt_widget_active);
     appendColor("ip", theme.ip);
     appendColor("ip_bg", theme.ip_bg);
     appendColor("ip_border", theme.ip_border);
     appendColor("ch", theme.ch);
     appendColor("ch_bg", theme.ch_bg);
     appendColor("ch_border", theme.ch_border);
-    appendColor("rssi", theme.rssi);
-    appendColor("rssi_bg", theme.rssi_bg);
-    appendColor("rssi_border", theme.rssi_border);
     appendColor("buffer", theme.buffer);
     appendColor("pl_current", theme.plcurrent);
-    appendColor("pl_current_bg", theme.plcurrentbg);
+    appendColor("pl_header", theme.plheader);
     appendColor("pl_current_fill", theme.plcurrentfill);
-    appendColor("playlist_0", theme.playlist[0]);
-    appendColor("playlist_1", theme.playlist[1]);
-    appendColor("playlist_2", theme.playlist[2]);
-    appendColor("playlist_3", theme.playlist[3]);
-    appendColor("playlist_4", theme.playlist[4]);
+    appendColor("header_line", theme.headerline);
+    appendColor("playlist_1", theme.playlist[0]);
+    appendColor("playlist_2", theme.playlist[1]);
+    appendColor("playlist_3", theme.playlist[2]);
+    appendColor("pl_footer", theme.plfooter);
     appendColor("prst_button", theme.prst_button);
     appendColor("prst_card", theme.prst_card);
     appendColor("prst_accent", theme.prst_accent);
@@ -1168,6 +1316,17 @@ String Config::themeToJson() const {
     appendColor("prst_title2", theme.prst_title2);
     appendColor("prst_title3", theme.prst_title3);
     appendColor("prst_line", theme.prst_line);
+    appendColor("bt_background", theme.bt_background);
+    appendColor("bt_card", theme.bt_card);
+    appendColor("bt_border", theme.bt_border);
+    appendColor("bt_focus", theme.bt_focus);
+    appendColor("bt_text", theme.bt_text);
+    appendColor("bt_muted", theme.bt_muted);
+    appendColor("bt_connected", theme.bt_connected);
+    appendColor("bt_icon", theme.bt_icon);
+    appendColor("bt_button", theme.bt_button);
+    appendColor("bt_codec_bg", theme.bt_codec_bg);
+    appendColor("bt_codec_text", theme.bt_codec_text);
 
     out += "}";
     return out;
@@ -1367,8 +1526,7 @@ void Config::setIrBtn(int val) {
         xQueueSend(irQueue, &ircmd, 0);
         Serial.printf("config.cpp--> setIrBtn--> xQueueSend\n");
     } else {
-        saveIR();
-        Serial.println("config.cpp--> setIrBtn--> val: -1 (save)");
+        saveIR(ircodes);
     }
 }
 #endif
@@ -1376,11 +1534,11 @@ void Config::setIrBtn(int val) {
 void Config::resetSystem(const char* val, uint8_t clientId) {
     BOOTLOG("***************** RESET SYSTEM *****************");
     if (strcmp(val, "system") == 0) {
-        saveValue(&store.smartstart, (uint8_t)0, false);
-        saveValue(&store.audioinfo, false, false);
-        saveValue(&store.vumeter, false, false);
+        saveValue(&store.smartstart, (uint8_t)1, false);
+        saveValue(&store.audioinfo, true, false);
+        saveValue(&store.showSsid, true, false);
+        saveValue(&store.vumeter, true, false);
         saveValue(&store.vuPeak, true, false);
-        saveValue(&store.vuPeakInitMarker, static_cast<uint8_t>(0xA5), false);
         saveValue(&store.vuBidirectional, false, false);
         saveValue(&store.softapdelay, (uint8_t)0, false);
         saveValue(&store.watchdog, true);
@@ -1416,7 +1574,7 @@ void Config::resetSystem(const char* val, uint8_t clientId) {
         display.setContrast();
         saveValue(&store.numplaylist, false);
         saveValue(&store.playlistMovingCursor, false);
-        saveValue(&store.directChannelChange, false);
+        saveValue(&store.directChannelChange, true);
         saveValue(&store.stationsListReturnTime, (uint8_t)3);
         saveValue(&store.screensaverEnabled, false);
         saveValue(&store.screensaverTimeout, (uint16_t)20);
@@ -1491,12 +1649,11 @@ void Config::setDefaults() {
     store.lastStation = 0;
     store.countStation = 0;
     store.lastSSID = 0;
-    store.audioinfo = false;
-    store.smartstart = 0;
+    store.audioinfo = true;
+    store.smartstart = 1;
     store.tzHour = 2;
     store.tzMin = 0;
-    store.timezoneOffset = 0;
-    store.vumeter = false;
+    store.vumeter = true;
     store.vuBidirectional = false;
     store.softapdelay = 0;
     store.flipscreen = false;
@@ -1514,13 +1671,11 @@ void Config::setDefaults() {
     strlcpy(store.weatherlon, "18.1513", 10);
     strlcpy(store.weatherkey, "", WEATHERKEY_LENGTH);
     store.vuPeak = true;
-    store.vuPeakInitMarker = 0xA5;
     store.lastSdStation = 0;
     store.lastDlnaStation = 0; // DLNA mod
     store.sdsnuffle = false;
     store.play_mode = 0;
     store.irtlp = 35;
-    store.btnpressticks = 500;
     store.screensaverEnabled = false;
     store.screensaverTimeout = 20;
     store.screensaverBlank = false;
@@ -1553,7 +1708,7 @@ void Config::setDefaults() {
     store.playlistSource = PL_SRC_WEB;
     store.dateFormat = 0;
     store.playlistMovingCursor = false;
-    store.directChannelChange = false;
+    store.directChannelChange = true;
     store.stationsListReturnTime = 3;
     store.stallWatchdog = true;
     for (size_t i = 0; i < 21; ++i) { store.volumeCurveDb[i] = kDefaultVolumeCurveDb[i]; }
@@ -1565,18 +1720,17 @@ void Config::setDefaults() {
     store.yTouchMirroring = false;
 #endif
 
-    store.rssiAsText = false;
-    store.wifiMinRssi = -70;
+    store.wifiMinRssi = -75;
+    store.btSourceLocalDac = 1;
+    store.btAutoConnect = true;
+    store.showSsid = true;
+    memset(store.btAlias, 0, sizeof(store.btAlias));
     eepromWrite(EEPROM_START, store);
 }
 
 void Config::setTimezone(int8_t tzh, int8_t tzm) {
     saveValue(&store.tzHour, tzh, false);
     saveValue(&store.tzMin, tzm);
-}
-
-void Config::setTimezoneOffset(uint16_t tzo) {
-    saveValue(&store.timezoneOffset, tzo);
 }
 
 uint16_t Config::getTimezoneOffset() {
@@ -1589,9 +1743,37 @@ void Config::setSnuffle(bool sn) {
 }
 
 #if IR_PIN != 255
-void Config::saveIR() {
-    eepromWrite(EEPROM_START_IR, ircodes);
+// The first 20 rows keep their original addresses. New rows grow down from the
+// end of EEPROM, since a 21st contiguous row would overwrite the main settings.
+static constexpr size_t kLegacyIrRows = 20;
+static constexpr size_t kIrRowBytes = sizeof(ircodes_t::irVals[0]);
+static constexpr size_t irRowAddress(size_t button) {
+    return button < kLegacyIrRows ? EEPROM_START_IR + button * kIrRowBytes
+                                  : EEPROM_SIZE - (button - kLegacyIrRows + 1) * kIrRowBytes;
+}
+static_assert(EEPROM_START_IR + kLegacyIrRows * kIrRowBytes <= EEPROM_START);
+static_assert(EEPROM_START + sizeof(config_t) <= irRowAddress(IR_BUTTON_COUNT - 1));
+
+void Config::loadIR() {
+    for (size_t button = 0; button < IR_BUTTON_COUNT; ++button) {
+        auto& banks = ircodes.irVals[button];
+        EEPROM.get(irRowAddress(button), banks);
+        for (auto& code : banks) {
+            if (code == UINT64_MAX) code = 0; // Erased EEPROM is an unassigned button.
+        }
+    }
+}
+
+bool Config::saveIR(const ircodes_t& codes) {
+    for (size_t button = 0; button < IR_BUTTON_COUNT; ++button) {
+        EEPROM.put(irRowAddress(button), codes.irVals[button]);
+    }
+    if (!EEPROM.commit()) {
+        log_e("Failed to save IR codes to EEPROM");
+        return false;
+    }
     Serial.println("IR codes saved to EEPROM");
+    return true;
 }
 #endif
 

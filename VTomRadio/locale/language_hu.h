@@ -59,7 +59,7 @@ const char const_PlStopped[] PROGMEM = "[stop]";
 const char const_PlConnect[] PROGMEM = "";
 const char const_DlgVolume[] PROGMEM = "Hangerő";
 const char const_DlgLost[] PROGMEM = "* LESZAKADT *";
-const char const_DlgUpdate[] PROGMEM = "* FRISSÍTES *";
+const char const_DlgUpdate[] PROGMEM = "* FRISSÍTÉS *";
 const char const_getWeather[] PROGMEM = "";
 const char const_waitForSD[] PROGMEM = "INDEX SD";
 
@@ -86,6 +86,41 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 %d hPa \007 %d%%";
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char weatherLang[]  PROGMEM = "hu";      /* https://openweathermap.org/current#multi */
+
+const char const_Stations[] PROGMEM = "Állomások";
+const char const_InputSelect[] PROGMEM = "Forrásválasztás";
+const char const_InputWeb[] PROGMEM = "WEB rádió";
+const char const_InputSd[] PROGMEM = "SD kártya";
+const char const_InputDlna[] PROGMEM = "DLNA";
+const char const_InputBluetooth[] PROGMEM = "Bluetooth";
+const char const_PlRotate[] PROGMEM = "forgatás";
+const char const_PlSelect[] PROGMEM = "választás";
+const char const_PlPress[] PROGMEM = "nyomás";
+const char const_PlPlay[] PROGMEM = "lejátszás";
+const char const_PlOpen[] PROGMEM = "megnyitás";
+const char const_MenuTitle[] PROGMEM = "Menü";
+const char const_MenuBack[] PROGMEM = "Vissza";
+const char const_MenuBackSub[] PROGMEM = "a lejátszóhoz";
+const char const_MenuSource[] PROGMEM = "Forrás";
+const char const_MenuSourceSub[] PROGMEM = "bemenet";
+const char const_MenuBluetooth[] PROGMEM = "Bluetooth";
+const char const_MenuBluetoothSub[] PROGMEM = "vezeték nélkül";
+const char const_BtConnect[] PROGMEM = "csatlakozás";
+const char const_BtConnected[] PROGMEM = "Csatlakoztatva";
+const char const_BtNoDevices[] PROGMEM = "Nincs párosított eszköz";
+const char const_BtBusy[] PROGMEM = "Kérem várjon";
+const char const_BtInputMode[] PROGMEM = "Bemeneti mód";
+const char const_BtPaired[] PROGMEM = "Párosítva";
+const char const_BtForgetConfirm[] PROGMEM = "Törlöd az eszköz párosítását?";
+const char const_BtDisconnectFirst[] PROGMEM = "Törlés előtt bontsd az eszköz kapcsolatát.";
+const char const_BtForgetFailed[] PROGMEM = "A törlés nem sikerült. Próbáld újra.";
+const char const_BtScan[] PROGMEM = "Keresés";
+const char const_BtNoResults[] PROGMEM = "Nincs új eszköz";
+const char const_BtScanUnavailable[] PROGMEM = "BT kimenet és bontott kapcsolat szükséges.";
+const char const_BtOperationFailed[] PROGMEM = "Nem sikerült. Próbáld újra.";
+const char const_BtConnecting[] PROGMEM = "Kapcsolódás...";
+const char const_PlHold[] PROGMEM = "tartás";
+const char const_PlBack[] PROGMEM = "vissza";
 
 // ---- Presets screen ----
 const char prstAssigned[]     PROGMEM = "Hozzárendelve";

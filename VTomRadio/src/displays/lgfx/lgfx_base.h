@@ -58,10 +58,11 @@ class LGFX_Base : public lgfx::LGFX_Device {
     applySpiHost(cfg);
     cfg.pin_sclk = 12;
     cfg.pin_mosi = 11;
-#if TS_MODEL == TS_MODEL_XPT2046
+#if TS_MODEL == TS_MODEL_XPT2046 || SDC_CS != 255
+    // A 13-as láb az XPT2046 touch és/vagy az SD kártya MISO-ja. Az SD a kijelzővel ugyanazt az SPI perifériát
+    // használja, ezért a MISO-t a kijelző busznak is be kell kötnie, különben az SD olvasás hibázik.
     cfg.pin_miso = 13;
 #else
-    // A kijelző MISO-ja nincs bekötve; a 13-as lábat az SD kártya használja, ezért a kijelző busz ne olvassa.
     cfg.pin_miso = -1;
 #endif
     cfg.use_lock = true;

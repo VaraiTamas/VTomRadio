@@ -38,6 +38,16 @@ def should_compress(path: Path, script_name: str) -> bool:
     return True
 
 
+def is_up_to_date(src_file: Path, dst_file: Path) -> bool:
+    if not dst_file.exists():
+        return False
+    try:
+        with gzip.open(dst_file, "rb") as f:
+            return f.read() == src_file.read_bytes()
+    except OSError:
+        return False
+
+
 def compress_and_move(src_file: Path, dst_dir: Path) -> Path:
     gz_local = src_file.with_suffix(src_file.suffix + ".gz")
     dst_file = dst_dir / gz_local.name
@@ -69,11 +79,14 @@ def main() -> int:
 
     moved = 0
     for src_file in candidates:
+        if is_up_to_date(src_file, dst_dir / f"{src_file.name}.gz"):
+            print(f"--  {src_file.name} (unchanged)")
+            continue
         dst_file = compress_and_move(src_file, dst_dir)
         print(f"OK  {src_file.name} -> {dst_file.name}")
         moved += 1
 
-    print(f"\nDone. Moved {moved} compressed files to {dst_dir}")
+    print(f"\nDone. Updated {moved} compressed files in {dst_dir}")
     return 0
 
 

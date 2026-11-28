@@ -7,7 +7,6 @@
 RTC rtc;
 
 bool RTC::init() {
-    // Global Wire objektum I2C config.cpp --> Wire.begin(TS_SDA, TS_SCL)
     return begin(&Wire);
 }
 

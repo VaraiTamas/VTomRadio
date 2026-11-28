@@ -249,9 +249,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 
 /*----- LCD DISPLAY -----*/
 //#define DSP_MODEL DSP_ILI9341    // 320x240
-#define DSP_MODEL DSP_ILI9488    // 480x320
+#define DSP_MODEL DSP_ILI9488      // 480x320
 //#define DSP_MODEL DSP_ST7789     // 320x240
-//#define DSP_MODEL DSP_ST7796       // 480x320
+//#define DSP_MODEL DSP_ST7796     // 480x320
 
 
 
@@ -283,13 +283,13 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 #define TS_CS    18
 
 /*----- Touch I2C -----*/
-//#define TS_MODEL TS_MODEL_FT6X36
+// #define TS_MODEL TS_MODEL_FT6X36
 // #define TS_MODEL TS_MODEL_AXS15231B
 
-//#define TS_SCL     9
-//#define TS_RST     7
-//#define TS_SDA     8
-//#define TS_INT    17 
+// #define TS_SCL     9
+// #define TS_RST     7
+// #define TS_SDA     8
+// #define TS_INT    17 
 
 
 /*----- PCM5102A  DAC -----*/
@@ -299,19 +299,11 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 // #define I2S_MCLK 0  /* CS4344 DAC: MCLK pin (PCM5102A-nál nem szükséges / not needed for PCM5102A) */
 //Szabad és MCLK-ra alkalmas jelöltek: GPIO 0, 7, 8, 15, 16, 17, 18, 45, 46
 
-/*----- FSC-BT1058 Bluetooth module -----
-   A Bluetooth-integráció még nem teljes. Ne engedélyezd, amíg nincs kész.
-   The Bluetooth integration is not complete. Do not enable it yet.
-   Példa GPIO-k a FusionEdge projektből; az aktuális bekötéshez át kell írni őket.
-   Example GPIOs from FusionEdge; change them to match the actual wiring.
-   GPIO 7 and 40 conflict with the current configuration.
-*/
+/*----- FSC-BT1058 Bluetooth module -----*/
 #define USE_BLUETOOTH
-
 #define BT_UART_TX     45      // ESP32 TX -> modul RX
 #define BT_UART_RX     46      // ESP32 RX <- modul TX
 #define BT_UART_BAUD   115200
-
 #define BT_I2S_BCK     40
 #define BT_I2S_LRCK    1
 #define BT_I2S_RX_DATA 41      // ESP RX  <- modul I2S_DOUT
@@ -342,9 +334,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 #define IR_PIN 2
 
 /*----- Sleep functions -----*/
-/*----- A WAKE_PIN helyett mostantól két pin állítható be az ébresztéshez: WAKE_PIN1 és WAKE_PIN2 -----*/
+/*----- Két pin állítható be az ébresztéshez: WAKE_PIN1 és WAKE_PIN2 -----*/
 /*----- Így távirányítóval és egy másik gombbal is felébreszthető az eszköz. -----*/
-/*----- Instead of WAKE_PIN, you can now set two pins for wake-up: WAKE_PIN1 and WAKE_PIN2 -----*/
+/*----- You can now set two pins for wake-up: WAKE_PIN1 and WAKE_PIN2 -----*/
 /*----- This way, you can wake up the device with a remote control and another button. -----*/
 //#define BTN_MODE ENC_BTNB
 #define WAKE_PIN1 IR_PIN
@@ -353,7 +345,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 /*----- SD CARD -----*/
  #define SDC_CS     3
  #define SD_SPIPINS 12, 13, 11, SDC_CS  // SCK, MISO, MOSI, CS
- #define SDSPISPEED 10000000
+ #define SDSPISPEED 6000000
 
 /*----- Ezzel a beállítással nincs görgetés az időjárás sávon. -----*/
 /*----- With this setting there is no scrolling on the weather bar. -----*/
@@ -385,7 +377,6 @@ When music is not playing (stopped or volume is 0), the pin is set to LOW. This 
  #define dlnaIDX  21
 
 #define POWER_LED 15      // Button LED, DAC, RTC power on/off pin 
-
 
 ```
 ### Ha támogatni szeretnéd a munkámat itt meghívhatsz egy kávéra!!!     

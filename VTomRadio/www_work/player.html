@@ -1,7 +1,7 @@
   <div id="playerwrap" class="classchange">
   <div id="logow">
     <div class="logoside">
-    <div class="gb nb local" id="editplaylist" data-command="toggle" data-target="pleditorwrap">
+    <div class="gb nb local bt-radio-only" id="editplaylist" data-command="toggle" data-target="pleditorwrap">
       <svg viewBox="0 0 24 24" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" id="plsvg">
         <path d="M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1"></path>
         <path d="M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415z"></path>
@@ -27,7 +27,7 @@
     </div>
     <div id="logo"></div>
     <div class="logoside right">
-    <div class="gb nb local modeweb" id="searchradio" onclick="window.location.href='search.html'">
+    <div class="gb nb local modeweb bt-radio-only" id="searchradio" onclick="window.location.href='search.html'">
       <svg viewBox="0 0 24 24" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"></path>
         <path d="M21 21l-6 -6"></path>
@@ -62,7 +62,7 @@
       </svg>
       <span>DLNA</span>
     </div>
-    <div class="gb srcbtn disabled" id="src-bt" title="Bluetooth (coming soon)">
+    <div class="gb srcbtn local disabled" id="src-bt" data-command="btsettings" title="Bluetooth unavailable" aria-disabled="true">
       <svg viewBox="0 0 24 24" class="stroke">
         <path d="M7 8l10 8l-5 4v-16l5 4l-10 8"></path>
       </svg>
@@ -167,13 +167,13 @@
           <path id="a" d="m4 17c-0.55228 0-1-0.44772-1-1s0.44772-1 1-1h2l3-3-3-3h-2c-0.55 0-1-0.44755-1-0.99877 0-0.55123 0.45-1.0012 1-1.0012h3l4 4 4-4h2v-2l4 3.0012-4 2.9988v-2h-1l-3 3 3 3h1v-2l4 3-4 3v-2h-2l-4-4-4 4z" fill-rule="evenodd"/>
         </svg>
       </div>
-      <div class="infoitem" id="rsiinfo">rssi: <span id="rssi" class="text">-</span> dBm</div>
+      <div class="infoitem" id="rsiinfo"><span id="signal-label">WiFi-signal:</span> <span id="rssi" class="text">-</span> dBm</div>
     </div>
-    <label for="custominput" style="display:block; margin: 15px 0 4px 0; font-weight:bold; color: var(--main-hl-color);" class="modeweb">Search the station by name</label>
-    <div id="customfilter" class="modeweb">
+    <label for="custominput" style="display:block; margin: 15px 0 4px 0; font-weight:bold; color: var(--main-hl-color);" class="modeweb bt-radio-only">Search the station by name</label>
+    <div id="customfilter" class="modeweb bt-radio-only">
       <input type="text" id="custominput" placeholder="Enter the station name..." class="pleinput" oninput="filterPlaylist()">
     </div>
-    <ul id="playlist"></ul>
+    <ul id="playlist" class="bt-radio-only"></ul>
   </div><!--equalizerwrap-->
   <div id="copy">powered by <a target="_blank" href="https://github.com/VaraiTamas/VTomRadio.git">VTom Radio</a><span id="version"></span></div>
   </div><!--playerwrap-->

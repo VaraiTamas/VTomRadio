@@ -91,6 +91,19 @@
     background: var(--playlist-hover);
   }
 
+  .dlna-spin {
+    display: inline-block;
+    width: 0.9em;
+    height: 0.9em;
+    margin-right: 0.5em;
+    vertical-align: -0.1em;
+    border: 2px solid var(--accent-color);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: dlna-spin 0.8s linear infinite;
+  }
+  @keyframes dlna-spin { to { transform: rotate(360deg); } }
+
   /* ---------- Status box ---------- */
   #dlnaStatus {
     margin-top: 10px;
@@ -230,7 +243,7 @@
         </div>
 
         <div id="dlnaStatusWrap">
-          <div id="dlnaStatus">Initializing…</div>
+          <div id="dlnaStatus"><span class="dlna-spin"></span>Initializing…</div>
           <div id="dlnaClear" title="Delete DLNA playlist" role="button" aria-label="Delete DLNA playlist">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
@@ -322,6 +335,10 @@ function setStatus(html){
   if (el) el.innerHTML = html;
 }
 
+function setBusyStatus(text){
+  setStatus(`<span class="dlna-spin"></span>${text}`);
+}
+
 function openDropdown(optionsEl, searchEl, renderFn){
   optionsEl.classList.remove("hidden");
   fitDropdownHeight(optionsEl);
@@ -363,7 +380,9 @@ function renderCategoryOptions(filter=""){
   const list = f ? categories.filter(x => x.title.toLowerCase().includes(f)) : categories;
 
   if (!list.length) {
-    wrap.innerHTML = `<div class="dlna-option" style="opacity:.6">${categories.length ? "No matches" : "Loading categories…"}</div>`;
+    wrap.innerHTML = categories.length
+      ? `<div class="dlna-option" style="opacity:.6">No matches</div>`
+      : `<div class="dlna-option" style="opacity:.6"><span class="dlna-spin"></span>Loading categories…</div>`;
     return;
   }
 
@@ -583,33 +602,32 @@ async function tryLoadExistingDlnaPlaylist() {
 }
 
 async function loadCategories(){
-  // 1) próbáljuk visszatölteni a meglévő DLNA playlistet (DLNA nélkül is működik)
-  const restored = await tryLoadExistingDlnaPlaylist();
+  // 1) a meglévő DLNA playlist visszatöltése párhuzamosan fut az inicializálással
+  const restoredPromise = tryLoadExistingDlnaPlaylist();
+  setBusyStatus("Initializing DLNA…");
 
-  // 2) ha nem volt mit visszatölteni, akkor mutassuk az init állapotot
-  if (!restored) setStatus("Initializing DLNA…");
-
-  // 3) DLNA init (munkahelyen nincs → timeout/hibakezelés kell)
+  // 2) DLNA init (munkahelyen nincs → timeout/hibakezelés kell)
   let st = { ok:false };
   for (let attempt = 0; attempt < 3 && !st.ok; attempt++) {
     try {
       const ir = await fetch(`/dlna/init?${Date.now()}`, { cache: "no-store" });
       if (ir.status === 429) { await new Promise(r => setTimeout(r, 1000)); }
     } catch (e) { /* újrapróbáljuk */ }
-    await new Promise(r => setTimeout(r, 300));
-    st = await waitDlnaJobDone(null, 30000);   // inithez nincs reqId
+    await new Promise(r => setTimeout(r, 50));
+    st = await waitDlnaJobDone(null, 30000, null, 150);   // inithez nincs reqId
     if (st.ok && st.msg !== "init ok") st = { ok:false };   // régi job állapota, nem az init
   }
-  if (!st.ok) {
-    // ha volt restored playlist, akkor hagyjuk a preview-t, csak jelezzük konzolon
-    if (restored) {
-      alert("DLNA not available.\n\nThe previously built playlist is still available, but browsing is disabled.");
-      return;
-    }
+  const restored = await restoredPromise;
+  if (!restored && !st.ok) {
     setStatus("DLNA not available");
     return;
   }
-
+  if (!st.ok) {
+    // volt restored playlist, akkor hagyjuk a preview-t, csak jelezzük
+    alert("DLNA not available.\n\nThe previously built playlist is still available, but browsing is disabled.");
+    return;
+  }
+  if (!restored) setBusyStatus("Loading categories…");
   let j = null;
   try {
     const fr = await fetch(`/data/dlna_index.json?_=${Date.now()}`, { cache: "no-store" });
@@ -641,7 +659,7 @@ async function loadItemsForCategory(objectId){
 let dlnaLoadSeq = 0;
 
 async function loadMoreDlnaItems(reset=false){
-  setStatus("Loading…");
+  setBusyStatus("Loading…");
 
   // gyors egymás utáni navigációnál csak a legutolsó betöltés számít
   const seq = ++dlnaLoadSeq;
@@ -723,7 +741,7 @@ async function dlnaLoadCurrentFromStack() {
   dlnaTotal = 0;
   items = [];
 
-  setStatus("Loading…");
+  setBusyStatus("Loading…");
   await loadMoreDlnaItems(true);
   resetItemFilter();
 }
@@ -754,7 +772,7 @@ async function runDlnaJob(kind, objectId, label, selBody = null){
   if (buildBusy) { setStatus("Another DLNA operation is still running, please wait…"); return; }
   buildBusy = true;
 
-  setStatus(`${label}…`);
+  setBusyStatus(`${label}…`);
 
   try {
     let scanStart = 0;
@@ -772,14 +790,14 @@ async function runDlnaJob(kind, objectId, label, selBody = null){
       for (let attempt = 0; attempt < 10; attempt++) {
         r = await fetch(url, opts);
         if (r.status !== 429) break;
-        setStatus(`${label}… waiting for the ESP (${attempt + 1})`);
+        setBusyStatus(`${label}… waiting for the ESP (${attempt + 1})`);
         await new Promise(res => setTimeout(res, 700));
       }
       if (!r.ok) { setStatus(`DLNA ${kind} failed (HTTP ${r.status})`); return; }
 
       const jr = await r.json();
       st = await waitDlnaJobDone(jr.reqId, 30000, (s) => {
-        if (s.msg) setStatus(escapeHtml(s.msg));
+        if (s.msg) setBusyStatus(escapeHtml(s.msg));
       });
 
       // 423: a keresés szünetel, a felhasználó dönt a folytatásról
@@ -810,7 +828,7 @@ async function runDlnaJob(kind, objectId, label, selBody = null){
 }
 
 // timeoutMs: ennyi ideig nem változó státuszüzenet után adja fel (a haladás újraindítja)
-async function waitDlnaJobDone(reqId = null, timeoutMs = 30000, onProgress = null) {
+async function waitDlnaJobDone(reqId = null, timeoutMs = 30000, onProgress = null, pollMs = 400) {
   let t0 = Date.now();
   let lastMsg = null;
 
@@ -844,7 +862,7 @@ async function waitDlnaJobDone(reqId = null, timeoutMs = 30000, onProgress = nul
       if (onProgress) onProgress(s);
     }
 
-    await new Promise(res => setTimeout(res, 400));
+    await new Promise(res => setTimeout(res, pollMs));
   }
 
   return { ok:false, msg:"timeout" };

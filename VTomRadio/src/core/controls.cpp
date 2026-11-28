@@ -1,6 +1,7 @@
 // Módosítva. "vol_step"
 #include "Arduino.h"
 #include "options.h"
+#include "../ui_lvgl/ui_runtime.h"
 #include "config.h"
 #include "controls.h"
 
@@ -102,20 +103,93 @@ TouchScreen touchscreen;
 #endif
 
 #if IR_PIN != 255
-#    include <assert.h>
-
-#    include "../IRremoteESP8266/IRrecv.h"
-#    include "../IRremoteESP8266/IRremoteESP8266.h"
-#    include "../IRremoteESP8266/IRac.h"
-#    include "../IRremoteESP8266/IRtext.h"
-#    include "../IRremoteESP8266/IRutils.h"
+#    include "driver/rtc_io.h"
+#    include "esp32-hal-rmt.h"
+#    include "ir_nec_decoder.h"
 uint8_t irVolRepeat = 0;
-// const uint16_t kCaptureBufferSize = 1024;
-const uint16_t kMinUnknownSize = 12;
-#    define LEGACY_TIMING_INFO false
 
-IRrecv         irrecv(IR_PIN, IR_BUFSIZE, IR_TIMEOUT, true);
-decode_results irResults;
+static constexpr uint16_t kIrIdleThresholdUs = 12000;
+static constexpr uint8_t kIrNoiseFilterUs = 2;
+static_assert(kIrNoiseFilterUs * 80U <= UINT8_MAX, "ESP32-S3 RMT RX filter counts 80 MHz APB cycles, not 1 MHz channel ticks");
+static rmt_data_t s_irSymbols[RMT_SYMBOLS_PER_CHANNEL_BLOCK];
+static ir_nec::pulse_t s_irPulses[RMT_SYMBOLS_PER_CHANNEL_BLOCK * 2];
+static size_t s_irSymbolCount = RMT_SYMBOLS_PER_CHANNEL_BLOCK;
+static int s_irRmtPin = -1;
+static uint8_t s_irTolerance = 25;
+static bool s_irRmtInitialized = false;
+static bool s_irRmtArmed = false;
+
+static bool armIrRmtReceiver() {
+    s_irSymbolCount = RMT_SYMBOLS_PER_CHANNEL_BLOCK;
+    if (!rmtReadAsync(s_irRmtPin, s_irSymbols, &s_irSymbolCount)) {
+        s_irRmtArmed = false;
+        return false;
+    }
+    s_irRmtArmed = true;
+    return true;
+}
+
+static bool beginIrReceiver(uint8_t pin, uint8_t tolerance) {
+    s_irTolerance = tolerance > 100 ? 100 : tolerance;
+    if (s_irRmtInitialized) {
+        if (s_irRmtPin != pin) return false;
+        if (s_irRmtArmed) return true;
+        return armIrRmtReceiver();
+    }
+
+    rtc_gpio_deinit(static_cast<gpio_num_t>(pin));
+    if (!rmtInit(pin, RMT_RX_MODE, RMT_MEM_NUM_BLOCKS_1, 1000000)) return false;
+    s_irRmtPin = pin;
+    if (!rmtSetRxMaxThreshold(pin, kIrIdleThresholdUs) ||
+        !rmtSetRxMinThreshold(pin, kIrNoiseFilterUs)) {
+        rmtDeinit(pin);
+        s_irRmtPin = -1;
+        return false;
+    }
+
+    s_irRmtInitialized = true;
+    if (!armIrRmtReceiver()) {
+        rmtDeinit(pin);
+        s_irRmtInitialized = false;
+        s_irRmtPin = -1;
+        return false;
+    }
+    return true;
+}
+
+static bool pollIrReceiver(uint64_t& value, bool& repeat) {
+    if (!s_irRmtInitialized || !s_irRmtArmed || !rmtReceiveCompleted(s_irRmtPin)) return false;
+
+    size_t pulseCount = 0;
+    const size_t symbolCount = s_irSymbolCount <= RMT_SYMBOLS_PER_CHANNEL_BLOCK
+                                   ? s_irSymbolCount
+                                   : RMT_SYMBOLS_PER_CHANNEL_BLOCK;
+    for (size_t i = 0; i < symbolCount; ++i) {
+        if (s_irSymbols[i].duration0 != 0 && pulseCount < RMT_SYMBOLS_PER_CHANNEL_BLOCK * 2) {
+            s_irPulses[pulseCount++] = {static_cast<uint16_t>(s_irSymbols[i].duration0),
+                                        static_cast<uint8_t>(s_irSymbols[i].level0)};
+        }
+        if (s_irSymbols[i].duration1 != 0 && pulseCount < RMT_SYMBOLS_PER_CHANNEL_BLOCK * 2) {
+            s_irPulses[pulseCount++] = {static_cast<uint16_t>(s_irSymbols[i].duration1),
+                                        static_cast<uint8_t>(s_irSymbols[i].level1)};
+        }
+    }
+
+    uint32_t decoded = 0;
+    bool isRepeat = false;
+    const bool success = ir_nec::decode(s_irPulses, pulseCount, s_irTolerance, decoded, isRepeat);
+    if (!armIrRmtReceiver()) {
+        log_e("IR RMT receive restart failed");
+        rmtDeinit(s_irRmtPin);
+        s_irRmtInitialized = false;
+        s_irRmtPin = -1;
+    }
+    if (!success) return false;
+
+    value = decoded;
+    repeat = isRepeat;
+    return true;
+}
 #endif
 
 #if ENC_BTNL != 255
@@ -142,15 +216,15 @@ void initControls() {
     }
 #if ENC_BTNL != 255
     encoder.begin();
-    encoder.setup(readEncoderISR);
     encoder.setBoundaries(0, 254, true);
     encoder.disableAcceleration();
+    encoder.setup(readEncoderISR);
 #endif
 #if ENC2_BTNL != 255
     encoder2.begin();
-    encoder2.setup(readEncoder2ISR);
     encoder2.setBoundaries(0, 254, true);
     encoder2.disableAcceleration();
+    encoder2.setup(readEncoder2ISR);
 #endif
 
 #if ISPUSHBUTTONS
@@ -170,13 +244,7 @@ void initControls() {
     touchscreen.init(display.width(), display.height());
 #endif
 #if IR_PIN != 255
-    pinMode(IR_PIN, INPUT);
-    assert(irutils::lowLevelSanityCheck() == 0);
-#    if DECODE_HASH
-    irrecv.setUnknownThreshold(kMinUnknownSize);
-#    endif // DECODE_HASH
-    irrecv.setTolerance(config.store.irtlp);
-    irrecv.enableIRIn();
+    if (!beginIrReceiver(IR_PIN, config.store.irtlp)) log_e("IR RMT receiver initialization failed");
 #endif // IR_PIN!=255
 }
 
@@ -213,6 +281,20 @@ void encodersLoop(myEncoder* enc, bool first) {
     if (display.mode() == LOST) { return; }
     int8_t delta = enc->encoderChanged();
     if (delta == 0) { return; }
+#    if LVGL_UI_AVAILABLE
+    if (display.mode() == STATIONS && lvgl_ui::active() && (!useIndependentEncoders() || !first)) {
+        lvgl_ui::encoderStep(delta);
+        return;
+    }
+    if (display.mode() == MENU && lvgl_ui::active()) {
+        lvgl_ui::encoderStep(delta);
+        return;
+    }
+    if (display.mode() == BTDEVICES && lvgl_ui::active()) {
+        lvgl_ui::encoderStep(delta);
+        return;
+    }
+#    endif
 #    if !defined(DUMMYDISPLAY)
     if (display.mode() == INPUTSELECT) {
         display.moveInputSelect(delta);
@@ -350,28 +432,29 @@ void irWakeup() {
         uint64_t mask = esp_sleep_get_ext1_wakeup_status();
         if (mask & (1ULL << IR_PIN)) {
             Serial.println("IR wake → waiting for POWER code");
-            rtc_gpio_deinit((gpio_num_t)IR_PIN); // RTC to GPIO
-            pinMode(IR_PIN, INPUT);
-            irrecv.enableIRIn();
+            if (!beginIrReceiver(IR_PIN, 25)) {
+                log_e("IR RMT receiver initialization failed after wake");
+                config.doSleepW();
+            }
             bool          valid = false;
             unsigned long start = millis();
             unsigned long timeout = 800; // alap ablak
             while (millis() - start < timeout) {
-                if (irrecv.decode(&irResults)) {
-                    uint32_t code = irResults.value;
+                uint64_t code = 0;
+                bool repeat = false;
+                if (pollIrReceiver(code, repeat)) {
                     // repeat → csak idő hosszabbítás
-                    if (code == 0xFFFFFFFF) {
+                    if (repeat) {
                         timeout = 800;
-                        irrecv.resume();
                         continue;
                     }
                     // csak valódi kódokat vizsgálunk
-                    if (isIrPowerCode(code)) {
-                        Serial.printf("POWER: 0x%lX\n", code);
+                    if (isIrPowerCode(static_cast<uint32_t>(code))) {
+                        Serial.printf("POWER: 0x%08lX\n", static_cast<uint32_t>(code));
                         valid = true;
                         break;
                     } else {
-                        Serial.printf("Not POWER: 0x%lX\n", code);
+                        Serial.printf("Not POWER: 0x%08lX\n", static_cast<uint32_t>(code));
                     }
                 }
             }
@@ -396,8 +479,10 @@ bool isIrPowerCode(uint32_t code) {
 }
 
 void irLoop() {
-    if (irrecv.decode(&irResults)) {
-        if (irResults.value < 256) { return; }
+    uint64_t irValue = 0;
+    bool irRepeat = false;
+    if (pollIrReceiver(irValue, irRepeat)) {
+        if (irValue < 256) { return; }
         if (netserver.irRecordEnable) {
             IRCommand ircmd;
             while (xQueueReceive(irQueue, &ircmd, 0)) {
@@ -412,35 +497,29 @@ void irLoop() {
             }
 
             // Do not record protocol repeat frames (e.g. NEC repeat), those are not usable as standalone button codes.
-            if (irResults.repeat || irResults.value == UINT64_MAX || irResults.value == 0xFFFFFFFFULL) {
-                irrecv.resume();
-                return;
-            }
+            if (irRepeat || irValue == UINT64_MAX || irValue == 0xFFFFFFFFULL) return;
 
-            Serial.print(resultToHumanReadableBasic(&irResults));
+            Serial.printf("NEC: 0x%08llX\n", irValue);
             Serial.println("-------------------------------");
-            config.ircodes.irVals[config.irBtnId][config.irBankId] = irResults.value;
+            config.ircodes.irVals[config.irBtnId][config.irBankId] = irValue;
             // Serial.printf("irLoop run on core: %d\n", xPortGetCoreID());
-            Serial.printf("controls.cpp-->irLoop--> irResults.value: %08llX, config.irBtnId: %d, config.irBankId: %d\n\n", irResults.value, config.irBtnId, config.irBankId);
-            netserver.irToWs(typeToString(irResults.decode_type, irResults.repeat).c_str(), irResults.value);
+            Serial.printf("controls.cpp-->irLoop--> irValue: %08llX, config.irBtnId: %d, config.irBankId: %d\n\n", irValue, config.irBtnId, config.irBankId);
+            netserver.irToWs("NEC", irValue);
             return;
         }
-        // if (!irResults.repeat /* && irResults.command!=0*/) { irVolRepeat = 0; }
-        if (irResults.repeat) {
+        if (irRepeat) {
             switch (irVolRepeat) {
                 case 1: controlsEvent(display.mode() == STATIONS ? false : true); break;
 
                 case 2: controlsEvent(display.mode() == STATIONS ? true : false); break;
             }
-            irrecv.resume(); // ← add (MB)
-            return;          // ← add (MB)
+            return;
         } else {
             irVolRepeat = 0;
         }
-        for (int target = 0; target < 19; target++) {
+        for (int target = 0; target < IR_BUTTON_COUNT; target++) {
             for (int j = 0; j < 3; j++) {
-                // Serial.printf("Comparing with target %d, slot %d: 0x%08lX == 0x%08lX\n", target, j, (uint32_t)config.ircodes.irVals[target][j], (uint32_t)irResults.value);
-                if (config.ircodes.irVals[target][j] == irResults.value) {
+                if (config.ircodes.irVals[target][j] == irValue) {
                     if (network.status != CONNECTED && network.status != SDREADY && target != IR_MODE) return;
                     if (target != IR_MODE && display.mode() == LOST) return;
                     registerUserActivity();
@@ -471,27 +550,27 @@ void irLoop() {
                             break;
                         }
                         case IR_BACK: {
-                            if (display.mode() == STATIONS) display.putRequest(NEWMODE, PLAYER);
+                            if (display.mode() == STATIONS || display.mode() == MENU) display.putRequest(NEWMODE, PLAYER);
+                            if (display.mode() == BTDEVICES) display.putRequest(BTDEVBACK);
                             if (display.mode() == NUMBERS) irBackspace();
                             break;
                         }
-                        case IR_PREV: {
-                            if (display.mode() == STATIONS) {
-                                controlsEvent(true);
-                                break;
-                            } else {
-                                if (display.mode() == PLAYER && !irAllowPlayerStationSwitch()) { break; }
-                                player.prev();
-                            }
-                            break;
-                        }
+                        case IR_PREV:
                         case IR_NEXT: {
-                            if (display.mode() == STATIONS) {
-                                controlsEvent(false);
-                                break;
-                            } else {
-                                if (display.mode() == PLAYER && !irAllowPlayerStationSwitch()) { break; }
-                                player.next();
+                            const bool previous = target == IR_PREV;
+                            const int step = previous ? -1 : 1;
+                            const auto mode = display.mode();
+                            if (mode == INPUTSELECT) {
+                                display.moveInputSelect(-step);
+                            } else if (mode == MENU) {
+                                display.putRequest(MENUMOVE, step);
+                            } else if (mode == BTDEVICES) {
+                                display.putRequest(BTDEVMOVE, step);
+                            } else if (mode == STATIONS) {
+                                controlsEvent(previous);
+                            } else if (mode != PLAYER || irAllowPlayerStationSwitch()) {
+                                if (previous) player.prev();
+                                else player.next();
                             }
                             break;
                         }
@@ -518,6 +597,8 @@ void irLoop() {
                             onBtnClick(EVT_BTNMODE);
                             break;
                         }
+                        case IR_MENU: display.putRequest(NEWMODE, MENU); break;
+                        case IR_SRC: display.putRequest(NEWMODE, INPUTSELECT); break;
                         case IR_0: {
                             irNumber(0);
                             break;
@@ -560,16 +641,20 @@ void irLoop() {
                         }
 
                     } /* switch (target) */
-                    target = 19;
-                    break;
-                } /* if(config.ircodes.irVals[target][j]==irResults.value) */
+                    return;
+                }
             } /* for(int j=0; j<3; j++) */
-        } /* for(int target=0; target<19; target++) */
-    } /* if (irrecv.decode(&irResults)) */
+        }
+    }
 }
 #endif // if IR_PIN!=255
 
 void onBtnLongPressStart(int id) {
+    if (display.mode() == BTDEVICES &&
+        (id == EVT_BTNCENTER || id == EVT_ENCBTNB || id == EVT_ENC2BTNB)) {
+        display.putRequest(BTDEVBACK);
+        return;
+    }
     switch ((controlEvt_e)id) {
         case EVT_BTNLEFT:
         case EVT_BTNRIGHT:
@@ -689,10 +774,31 @@ void onBtnClick(int id) {
     pm.on_btn_click(btnid);
     if (network.status != CONNECTED && network.status != SDREADY && (controlEvt_e)id != EVT_BTNMODE && !passBnCenter) return;
     registerUserActivity();
+    if (display.mode() == MENU) {
+        switch (btnid) {
+            case EVT_BTNLEFT:
+            case EVT_BTNUP: display.putRequest(MENUMOVE, -1); break;
+            case EVT_BTNRIGHT:
+            case EVT_BTNDOWN: display.putRequest(MENUMOVE, 1); break;
+            default: display.putRequest(MENUACTIVATE); break;
+        }
+        return;
+    }
+    if (display.mode() == BTDEVICES) {
+        switch (btnid) {
+            case EVT_BTNLEFT:
+            case EVT_BTNUP: display.putRequest(BTDEVMOVE, -1); break;
+            case EVT_BTNRIGHT:
+            case EVT_BTNDOWN: display.putRequest(BTDEVMOVE, 1); break;
+            default: display.putRequest(BTDEVACTIVATE); break;
+        }
+        return;
+    }
     if (display.mode() == INPUTSELECT) {
         display.inputSelectIndex = inputSelect_normalizeSelection(display.inputSelectIndex);
-        config.selectInput(static_cast<inputSource_e>(display.inputSelectIndex));
-        display.putRequest(NEWMODE, PLAYER);
+        if (config.selectInput(static_cast<inputSource_e>(display.inputSelectIndex))) {
+            display.putRequest(NEWMODE, PLAYER);
+        }
         return;
     }
     switch (btnid) {
@@ -759,8 +865,20 @@ void onBtnClick(int id) {
 }
 
 void onBtnDoubleClick(int id) {
-    if (display.mode() == INPUTSELECT) {
+    if (display.mode() == MENU) {
         display.putRequest(NEWMODE, PLAYER);
+        return;
+    }
+    if (display.mode() == BTDEVICES) {
+        display.putRequest(BTDEVBACK);
+        return;
+    }
+    if (display.mode() == INPUTSELECT) {
+#if LVGL_UI_AVAILABLE
+        display.putRequest(NEWMODE, MENU);
+#else
+        display.putRequest(NEWMODE, PLAYER);
+#endif
         return;
     }
     if (display.mode() == SCREENSAVER || display.mode() == SCREENBLANK) {
@@ -778,7 +896,11 @@ void onBtnDoubleClick(int id) {
         case EVT_ENCBTNB:
         case EVT_ENC2BTNB: {  // <--- A 2. encoder gombja (EVT_ENC2BTNB)
 #ifndef DUMMYDISPLAY
+#    if LVGL_UI_AVAILABLE
+            display.putRequest(NEWMODE, MENU);
+#    else
             display.putRequest(NEWMODE, INPUTSELECT);
+#    endif
 #else
             onBtnClick(EVT_BTNMODE);
 #endif
@@ -797,7 +919,7 @@ void onBtnDoubleClick(int id) {
 void setIRTolerance(uint8_t tl) {
     config.saveValue(&config.store.irtlp, tl);
 #if IR_PIN != 255
-    irrecv.setTolerance(config.store.irtlp);
+    s_irTolerance = config.store.irtlp > 100 ? 100 : config.store.irtlp;
 #endif
 }
 

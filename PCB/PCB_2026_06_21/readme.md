@@ -304,7 +304,6 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 /*----- Alvásból ébresztéshez a GPIO 2 -őt kell használni -----*/
 /*----- To wake from sleep, you must use GPIO 2 -----*/
 #define IR_PIN 2
-#define IR_NEC_ONLY  // Build only NEC decoder sources from IRremoteESP8266 (faster/smaller build)
 
 /*----- Sleep functions -----*/
 /*----- A WAKE_PIN helyett mostantól két pin állítható be az ébresztéshez: WAKE_PIN1 és WAKE_PIN2 -----*/

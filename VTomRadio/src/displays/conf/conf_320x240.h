@@ -32,8 +32,8 @@ const ScrollConfig apSettConf     PROGMEM = {{ TFT_FRAMEWDT, 240-TFT_FRAMEWDT-16
 const ScrollConfig weatherConf    PROGMEM = {{ TFT_FRAMEWDT, 75, 16, WA_CENTER }, 300, false, MAX_WIDTH, 0, 3, 60 };
 
 /* BACKGROUNDS  */                        /* {{ left, top, fontsize, align }, width, height, outlined } */
-const FillConfig   metaBGConf     PROGMEM = {{ 0, 0, 0, WA_LEFT }, DSP_WIDTH, 32, false };
-const FillConfig   metaBGConfInv  PROGMEM = {{ 0, 32, 0, WA_LEFT }, DSP_WIDTH, 1, false };
+const FillConfig   metaBGConf     PROGMEM = {{ TFT_FRAMEWDT, 0, 0, WA_LEFT }, DSP_WIDTH - TFT_FRAMEWDT*2, 32, false };
+const FillConfig   metaBGConfInv  PROGMEM = {{ TFT_FRAMEWDT, 32, 0, WA_LEFT }, DSP_WIDTH - TFT_FRAMEWDT*2, 1, false };
 const FillConfig   volbarConf     PROGMEM = {{ TFT_FRAMEWDT, DSP_HEIGHT-TFT_FRAMEWDT-6, 0, WA_LEFT }, MAX_WIDTH, 5, true };
 const FillConfig   playlBGConf    PROGMEM = {{ 0, 107, 0, WA_LEFT }, DSP_WIDTH, 24, false };
 const FillConfig   heapbarConf    PROGMEM = {{ 0, DSP_HEIGHT-2, 0, WA_LEFT }, DSP_WIDTH, 2, false };
@@ -41,8 +41,7 @@ const FillConfig   heapbarConf    PROGMEM = {{ 0, DSP_HEIGHT-2, 0, WA_LEFT }, DS
 // left, top, width, height, textsize, align, border, radius, fill, paddingX, paddingY
 const textBoxConfig bootstrConf   PROGMEM = { 40, 190, 240, 25, 16, WA_CENTER, 1, 4, true, 0, 0 };
 const textBoxConfig ipBoxConf     PROGMEM = { TFT_FRAMEWDT, 213, 100, 20, 12, WA_CENTER, 1, 4, true, 0, 0 };
-const textBoxConfig chBoxConf     PROGMEM = { 186, 213, 59, 20, 12, WA_CENTER, 1, 4, true, 0, 0 };
-const textBoxConfig rssiBoxConf   PROGMEM = { 253, 213, 59, 20, 12, WA_CENTER, 1, 4, true, 0, 0 };
+const textBoxConfig chBoxConf     PROGMEM = { 186, 213, 77, 20, 12, WA_CENTER, 1, 4, true, 0, 0 };
 
 /* WIDGETS  */                            /* { left, top, fontsize, align } */
 const WidgetConfig numConf        PROGMEM = { 0, 120, 52, WA_CENTER };
@@ -63,8 +62,8 @@ const NamedayWidgetConfig namedayConf  PROGMEM = { TFT_FRAMEWDT, 132, 95, 36, 12
 // left, top, width, height, segments, segWidth, segGap, segHeight, iconW, iconH, radius, border
 const VolumeWidgetConfig volConf  PROGMEM = { 116, 213, 62, 20, 21, 1, 1, 6, 8, 10, 3, 1 };
 
-// left, top, width, height, image1, image2, image3, image4
-const WifiWidgetConfig wifiConf   PROGMEM = { 286, 213, 24, 20, "/images/wifi_1_22x18.png", "/images/wifi_2_22x18.png", "/images/wifi_3_22x18.png", "/images/wifi_4_22x18.png" };
+const WifiWidgetConfig wifiConf   PROGMEM = { .left = 293, .top = 218, .width = 19, .height = 14, .steppedBars = true };
+const BtWidgetConfig btConf      PROGMEM = { 267, 214, 24, 20 };
 
 // left, top, textsize, align, border, radius, fill, paddingX, paddingY, dimension
 const BitrateBoxConfig bitrateConf PROGMEM = { TFT_FRAMEWDT, 104, 14, WA_CENTER, 1, 4, true, 0, 0, 41 };

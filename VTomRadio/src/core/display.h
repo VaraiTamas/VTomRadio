@@ -20,6 +20,7 @@ class TextWidget;
 class textBoxWidget;
 class VolumeWidget;
 class WifiWidget;
+class BtWidget;
 class NamedayWidget;
 
 class Display {
@@ -71,13 +72,15 @@ class Display {
     ClockWidget*    _clock;
     Page*           _boot;
     TextWidget *    _volip, *_voltxt, *_rssi, *_bitrate, *_chtxt;
-    textBoxWidget * _ipbox, *_chbox, *_rssibox, *_bootstring;
+    textBoxWidget * _ipbox, *_chbox, *_bootstring;
     VolumeWidget*   _volwidget;
     WifiWidget*     _wifiwidget;
+    BtWidget*       _btwidget = nullptr;
     NamedayWidget*  _namedaywidget;
 
     bool    _locked = false;
     bool    _panelAsleep = false;
+    bool    _playerWidgetsReady = false;
     uint8_t _bootStep;
     void    _time(bool redraw = false);
     void    _apScreen();
@@ -86,6 +89,7 @@ class Display {
     void    _volume();
     void    _title();
     void    _station();
+    void    _channel();
     void    _drawNextStationNum(uint16_t num);
     void    _createDspTask();
     void    _showDialog(const char* title);
@@ -95,7 +99,6 @@ class Display {
     void    _setRSSI(int rssi);
     void    _updateBootSprite(int ssidIndex);
     void    _refreshThemeColors();
-    void    _applyRssiMode();
 };
 
 #else

@@ -17,6 +17,15 @@
 #include "../displays/tools/language.h"
 #include "fonts.h"
 #include "touchscreen.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#include "bt_display_info.h"
+#endif
+#include "../ui_lvgl/ui_runtime.h"
+#include "../ui_lvgl/stations_screen.h"
+#include "../ui_lvgl/inputselect_screen.h"
+#include "../ui_lvgl/menu_screen.h"
+#include "../ui_lvgl/btdevices_screen.h"
 // #define LGFX_USE_PNG
 
 Display display;
@@ -67,7 +76,13 @@ static void loopDspTask(void* pvParameters) {
         if (displayQueue == NULL) { break; }
         if (timekeeper.loop0()) {
 #    if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
-            if (network.status == CONNECTED || network.status == SDREADY) touchscreen.loop();
+            if (network.status == CONNECTED || network.status == SDREADY) {
+#        if LVGL_UI_AVAILABLE
+                if (!lvgl_ui::active()) touchscreen.loop();
+#        else
+                touchscreen.loop();
+#        endif
+            }
 #    endif
 #    ifdef NAMEDAYS_FILE
             display.loopNameday(false);
@@ -96,7 +111,7 @@ void Display::_createDspTask() {
 //============================================================================================================================
 DspCore dsp;
 
-Page* pages[] = {new Page(), new Page(), new Page(), new Page(), new Page(), new Page()};
+Page* pages[] = {new Page(), new Page(), new Page(), new Page(), new Page(), new Page(), new Page(), new Page()};
 
 #    if !((DSP_MODEL == DSP_ST7735 && DTYPE == INITR_BLACKTAB) || DSP_MODEL == DSP_ST7789 || DSP_MODEL == DSP_ST7796 || DSP_MODEL == DSP_ILI9488 || DSP_MODEL == DSP_ILI9486 || \
           DSP_MODEL == DSP_ILI9341 || DSP_MODEL == DSP_ILI9225 || DSP_MODEL == DSP_ST7789_170 || DSP_MODEL == DSP_SSD1322)
@@ -176,7 +191,7 @@ void Display::_buildPager() {
     _meta->init("*", metaConf, config.theme.meta, config.theme.metabg);
     _title1->init("*", title1Conf, config.theme.title1, config.theme.background);
     _clock->init(clockConf, 0, 0);
-    _plcurrent->init("*", playlistConf, config.theme.plcurrent, config.theme.plcurrentbg); // scrollwidget
+    _plcurrent->init("*", playlistConf, config.theme.plcurrent, config.theme.plheader); // scrollwidget
     _plwidget->init(_plcurrent);
     _plcurrent->moveTo({TFT_FRAMEWDT, (uint16_t)(_plwidget->currentTop()), (int16_t)playlistConf.width});
 
@@ -213,13 +228,11 @@ void Display::_buildPager() {
 #    endif
 
 #    ifndef HIDE_RSSI
+#        ifdef USE_BLUETOOTH
+    _btwidget = new BtWidget(&dsp, &btConf);
+    _btwidget->setConnected(bluetooth.connected());
+#        endif
     _wifiwidget = new WifiWidget(&dsp, &wifiConf);
-    _rssibox = new textBoxWidget(rssiBoxConf, 16, false, config.theme.rssi, config.theme.rssi_bg, config.theme.rssi_border);
-    if (config.store.rssiAsText) {
-        _wifiwidget->lock();
-    } else {
-        _rssibox->lock();
-    }
 #    endif
 
     _nums->init(numConf, 10, false, config.theme.digit, config.theme.background);
@@ -232,8 +245,8 @@ void Display::_buildPager() {
     if (_chbox) { _footer->addWidget(_chbox); }
     if (_volwidget) { _footer->addWidget(_volwidget); }
     if (_ipbox) { _footer->addWidget(_ipbox); }
+    if (_btwidget) { _footer->addWidget(_btwidget); }
     if (_wifiwidget) { _footer->addWidget(_wifiwidget); }
-    if (_rssibox) { _footer->addWidget(_rssibox); }
     if (_heapbar) { _footer->addWidget(_heapbar); }
     if (_metabackground) { pages[PG_PLAYER]->addWidget(_metabackground); }
     pages[PG_PLAYER]->addWidget(_meta);
@@ -297,7 +310,11 @@ void Display::_start() {
         return;
     }
     _buildPager();
+    _playerWidgetsReady = true;
     _mode = PLAYER;
+#ifdef USE_BLUETOOTH
+    if (config.getMode() != PM_BLUETOOTH)
+#endif
     config.setTitle(LANG::const_PlReady);
 
     _pager->setPage(pages[PG_PLAYER]);
@@ -311,19 +328,22 @@ void Display::_start() {
     if (_weather && config.store.showweather) { _weather->setText(LANG::const_getWeather); } // Üres string.
 
     if (_vuwidget) { _vuwidget->lock(); }
+#ifdef USE_BLUETOOTH
+    if (config.getMode() == PM_BLUETOOTH) _layoutChange(false);
+#endif
 
     if (_wifiwidget) { _wifiwidget->setRSSI(WiFi.RSSI()); }
-#    ifndef HIDE_RSSI
-    _applyRssiMode();
-#    endif
-    if (_chbox) {
-        _chbox->setText(config.lastStation(), "Ch:%d."); // Beállítja a csatorna számát a widgetnek.
-    }
 #    ifndef HIDE_IP
     if (_ipbox) { _ipbox->setText(config.ipToStr(WiFi.localIP()), iptxtFmt); }
 #    endif
     _volume();
     _station();
+#ifdef USE_BLUETOOTH
+    if (config.getMode() == PM_BLUETOOTH) {
+        _title();
+        putRequest(DBITRATE);
+    }
+#endif
     _time(false);
     _bootStep = 2;
     pm.on_display_player();
@@ -346,39 +366,25 @@ void Display::_refreshThemeColors() {
     if (_metabackground) { _metabackground->setColors(config.theme.metafill, config.theme.metafill); }
     if (_weather) { _weather->setColors(config.theme.weather, config.theme.background); }
     if (_nums) { _nums->setColors(config.theme.digit, config.theme.background); }
-    if (_plcurrent) { _plcurrent->setColors(config.theme.plcurrent, config.theme.plcurrentbg); }
+    if (_plcurrent) { _plcurrent->setColors(config.theme.plcurrent, config.theme.plheader); }
     if (_plbackground) { _plbackground->setColors(config.theme.plcurrentfill, config.theme.plcurrentfill); }
     if (_ipbox) { _ipbox->setColors(config.theme.ip, config.theme.ip_bg, config.theme.ip_border); }
     if (_chbox) { _chbox->setColors(config.theme.ch, config.theme.ch_bg, config.theme.ch_border); }
-    if (_rssibox) { _rssibox->setColors(config.theme.rssi, config.theme.rssi_bg, config.theme.rssi_border); }
     if (_heapbar) { _heapbar->setColors(config.theme.buffer, config.theme.background); }
-}
-
-void Display::_applyRssiMode() {
-#    ifndef HIDE_RSSI
-    const int currentRssi = WiFi.RSSI();
-
-    if (config.store.rssiAsText) {
-        if (_wifiwidget) { _wifiwidget->lock(true); }
-        if (_rssibox) {
-            _rssibox->lock(false);
-            char buf[16];
-            snprintf(buf, sizeof(buf), "%d dBm", currentRssi);
-            _rssibox->setText(buf);
-        }
-    } else {
-        if (_rssibox) { _rssibox->lock(true); }
-        if (_wifiwidget) {
-            _wifiwidget->setRSSI(currentRssi);
-            _wifiwidget->lock(false);
-        }
-    }
-#    endif
+    if (_btwidget) { _btwidget->invalidate(); }
 }
 
 void Display::_swichMode(displayMode_e newmode) {
     if (newmode == _mode || (network.status != CONNECTED && network.status != SDREADY)) { return; }
     const displayMode_e prevMode = _mode;
+#    if LVGL_UI_AVAILABLE
+    if (lvgl_ui::active()) {
+        lvgl_ui::hide();
+#        if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
+        touchscreen.cancelGesture();
+#        endif
+    }
+#    endif
     _mode = newmode;
     dsp.setScrollId(NULL);
     if (newmode == PLAYER) {
@@ -391,10 +397,12 @@ void Display::_swichMode(displayMode_e newmode) {
         numOfNextStation = 0;
         _meta->setAlign(metaConf.widget.align);
         _station();
+        if (prevMode == INPUTSELECT || prevMode == MENU || prevMode == BTDEVICES) { _title(); }
         config.isScreensaver = false;
         _pager->setPage(pages[PG_PLAYER]);
         if (_nums) { _nums->setText(""); }
         if (_vuwidget) { _vuwidget->lock(!config.store.vumeter); }
+        putRequest(DBITRATE);
         config.setDspOn(config.store.dspon, false);
         pm.on_display_player();
     }
@@ -441,12 +449,58 @@ void Display::_swichMode(displayMode_e newmode) {
         presets_drawScreen();
     }
 #    endif
+    if (newmode == MENU) {
+#    if LVGL_UI_AVAILABLE
+        resetQueue();
+        _pager->setPage(pages[PG_MENU], true);
+        if (!menu_ui::show()) {
+            Serial.println("[LVGL] Unable to open menu; returning to player");
+            _swichMode(PLAYER);
+            return;
+        }
+#        if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
+        touchscreen.cancelGesture();
+#        endif
+#    else
+        _swichMode(PLAYER);
+        return;
+#    endif
+    }
+    if (newmode == BTDEVICES) {
+#    if LVGL_BT_UI_AVAILABLE
+        resetQueue();
+        _pager->setPage(pages[PG_BTDEVICES], true);
+        if (!btdevices_ui::show()) {
+            Serial.println("[LVGL] Unable to open Bluetooth devices; returning to menu");
+            _swichMode(MENU);
+            return;
+        }
+#        if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
+        touchscreen.cancelGesture();
+#        endif
+#    else
+        _swichMode(PLAYER);
+        return;
+#    endif
+    }
     if (newmode == INPUTSELECT) {
-        inputSelectIndex = config.getMode() == PM_SDCARD ? INPUT_SD : config.isDlnaMode() ? INPUT_DLNA : INPUT_WEB;
+        inputSelectIndex = config.getMode() == PM_BLUETOOTH ? INPUT_BLUETOOTH :
+                           config.getMode() == PM_SDCARD ? INPUT_SD : config.isDlnaMode() ? INPUT_DLNA : INPUT_WEB;
         inputSelectIndex = inputSelect_normalizeSelection(inputSelectIndex);
         resetQueue();
         _pager->setPage(pages[PG_INPUTSELECT], true);
+#    if LVGL_UI_AVAILABLE
+        if (!inputselect_ui::show(inputSelectIndex)) {
+            Serial.println("[LVGL] Unable to open input selector; returning to player");
+            _swichMode(PLAYER);
+            return;
+        }
+#        if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
+        touchscreen.cancelGesture();
+#        endif
+#    else
         inputSelect_drawScreen(inputSelectIndex);
+#    endif
         timekeeper.waitAndReturnPlayer(config.store.stationsListReturnTime);
     }
     if (newmode == STATIONS) {
@@ -459,10 +513,25 @@ void Display::_swichMode(displayMode_e newmode) {
         _plcurrent->setText("");
         _pager->setPage(pages[PG_PLAYLIST], true);
         currentPlItem = config.lastStation();
-        // Átadjuk a scrollwidgetet, ha eddig nem tettük meg
-        _plwidget->init(_plcurrent);
         _plcurrent->unlock();
+#    if LVGL_UI_AVAILABLE
+        _plcurrent->setActive(false, false);
+        if (stations_ui::show(currentPlItem)) {
+#        if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
+            touchscreen.cancelGesture();
+#        endif
+            timekeeper.waitAndReturnPlayer(config.store.stationsListReturnTime);
+            return;
+        }
+#        if (TS_MODEL != TS_MODEL_UNDEFINED) && (DSP_MODEL != DSP_DUMMY)
+        touchscreen.cancelGesture();
+#        endif
+        Serial.println("[LVGL] Unable to open station list; returning to player");
+        _swichMode(PLAYER);
+#    else
+        _plwidget->init(_plcurrent);
         _drawPlaylist();
+#    endif
     }
 } // _swichMode vége
 
@@ -471,8 +540,15 @@ void Display::resetQueue() {
 }
 
 void Display::_drawPlaylist() {
+#    if LVGL_UI_AVAILABLE
+    if (_mode == STATIONS && lvgl_ui::active()) {
+        stations_ui::update(currentPlItem);
+        timekeeper.waitAndReturnPlayer(config.store.stationsListReturnTime);
+    }
+#    else
     _plwidget->drawPlaylist(currentPlItem);
     timekeeper.waitAndReturnPlayer(config.store.stationsListReturnTime);
+#    endif
 }
 
 void Display::_drawNextStationNum(uint16_t num) {
@@ -506,6 +582,13 @@ void Display::putRequest(displayRequestType_e type, int payload) {
 }
 
 void Display::_layoutChange(bool played) { // Player START vagy STOP után hívódik meg, hogy a VU meter helyét és láthatóságát a config alapján beállítsa.
+#ifdef USE_BLUETOOTH
+    if (config.getMode() == PM_BLUETOOTH) {
+        const bool locked = !config.store.vumeter;
+        if (_vuwidget && _vuwidget->locked() != locked) _vuwidget->lock(locked);
+        return;
+    }
+#endif
     if (config.store.vumeter && _vuwidget) {
         if (played) {
             if (_vuwidget) { _vuwidget->unlock(); }
@@ -527,8 +610,9 @@ void Display::applyVuModeChange() {
 }
 
 void Display::invalidateThemeWidgets() {
-    if (!_wifiwidget || _locked) { return; }
-    _wifiwidget->invalidate();
+    if (_locked) { return; }
+    if (_wifiwidget) { _wifiwidget->invalidate(); }
+    if (_btwidget) { _btwidget->invalidate(); }
 }
 
 void Display::loop() {
@@ -541,10 +625,18 @@ void Display::loop() {
         _bootScreen();
         return;
     }
-    if (_mode == STATIONS) {
-        _plcurrent->loop(); // Ez hajtja az X irányú görgetést a lejátszási listában, ahol a hosszabb szövegek vannak.
-    }
+#    if LVGL_UI_AVAILABLE
+    if (lvgl_ui::active()) lvgl_ui::loop();
+#        if LVGL_BT_UI_AVAILABLE
+    if (_mode == BTDEVICES) btdevices_ui::tick();
+#        endif
+#    else
+    if (_mode == STATIONS) _plcurrent->loop(); // Ez hajtja az X irányú görgetést a lejátszási listában, ahol a hosszabb szövegek vannak.
+#    endif
     if (displayQueue == NULL || _locked) { return; }
+#    ifdef USE_BLUETOOTH
+    if (_btwidget) { _btwidget->setConnected(bluetooth.connected()); }
+#    endif
     _pager->loop();
     requestParams_t request;
     if (xQueueReceive(displayQueue, &request, DSP_QUEUE_TICKS)) {
@@ -562,19 +654,79 @@ void Display::loop() {
                     if (_mode == PLAYER || _mode == SCREENSAVER || _mode == LOST) { _time(request.payload == 1); }
                     break;
 
-                case NEWTITLE: _title(); break;
-                case NEWSTATION: _station(); break;
+                case NEWTITLE:
+                    if (_playerWidgetsReady) { _title(); }
+                    break;
+                case NEWSTATION:
+                    if (_playerWidgetsReady) { _station(); }
+                    break;
                 case NEXTSTATION:
                     if (_mode == NUMBERS) { _drawNextStationNum(request.payload); }
                     break;
                 case DRAWPLAYLIST: _drawPlaylist(); break;
                 case DRAWINPUTSELECT:
-                    if (_mode == INPUTSELECT) { inputSelect_drawScreen(inputSelectIndex); }
+                    if (_mode == INPUTSELECT) {
+#    if LVGL_UI_AVAILABLE
+                        inputselect_ui::update(inputSelectIndex);
+#    else
+                        inputSelect_drawScreen(inputSelectIndex);
+#    endif
+                    }
                     break;
                 case DRAWVOL: _volume(); break;
-
+                case MENUMOVE:
+                    if (_mode == MENU) {
+#    if LVGL_UI_AVAILABLE
+                        menu_ui::move(request.payload);
+#    endif
+                    }
+                    break;
+                case MENUACTIVATE:
+                    if (_mode == MENU) {
+#    if LVGL_UI_AVAILABLE
+                        menu_ui::activateSelected();
+#    endif
+                    }
+                    break;
+                case BTDEVMOVE:
+                    if (_mode == BTDEVICES) {
+#    if LVGL_BT_UI_AVAILABLE
+                        btdevices_ui::move(request.payload);
+#    endif
+                    }
+                    break;
+                case BTDEVACTIVATE:
+                    if (_mode == BTDEVICES) {
+#    if LVGL_BT_UI_AVAILABLE
+                        btdevices_ui::activateSelected();
+#    endif
+                    }
+                    break;
+                case BTDEVBACK:
+#    if LVGL_BT_UI_AVAILABLE
+                    if (_mode == BTDEVICES) btdevices_ui::back();
+#    endif
+                    break;
                 case DBITRATE: {
                     if (_mode == PLAYER) { // csak a lejátszás képernyőn frissíti a bitrateWidgetet
+                        _channel();
+#ifdef USE_BLUETOOTH
+                        if (config.getMode() == PM_BLUETOOTH && !config.isClockTTS) {
+                            const bool connected = bluetooth.moduleRole() == BT_ROLE_SINK && bluetooth.connected();
+                            const char* codec = connected ? bluetooth.inputCodec() : "";
+                            const uint32_t rate = connected ? bluetooth.inputReportedCodecSampleRate() : 0;
+                            if (_bitratewidget) _bitratewidget->setBluetoothInfo(codec);
+                            if (_bitrate) {
+                                char rateText[24];
+                                char text[48];
+                                formatBtSampleRate(rateText, sizeof(rateText), rate);
+                                snprintf(text, sizeof(text), "%s %s",
+                                         codec[0] && strcmp(codec, "unknown") ? codec : "---", rateText);
+                                _bitrate->setText(text);
+                            }
+                            break;
+                        }
+#endif
                         char buf[20];
                         snprintf(buf, 20, bitrateFmt, config.station.bitrate);
 
@@ -584,15 +736,16 @@ void Display::loop() {
                             _bitratewidget->setFormat(config.configFmt);
                             _bitratewidget->setBitrate(config.station.bitrate);
                         }
-                        // Beállítja a csatorna számát a widgeten
-                        if (_chbox) { _chbox->setText(config.lastStation(), "Ch:%d."); }
                     }
                 } break;
 
-                case CLEARALLBITRATE:
+                case REFRESHNAMEDAY:
                     if (_mode == PLAYER) {
-                        if (_bitratewidget) { _bitratewidget->clearAll(); }     // clearallb
-                        if (_namedaywidget) { _namedaywidget->clearNameday(); } // Névnap widget törlése, ha használatban van.
+                        if (_namedaywidget) {
+                            _namedaywidget->clearNameday();
+                        }
+                        if (_bitratewidget) _bitratewidget->refresh();
+                        if (_namedaywidget && config.store.nameday) _namedaywidget->draw(true);
                     }
                     break;
 
@@ -625,12 +778,6 @@ void Display::loop() {
 
                 case NEWWEATHER:
                     if (_weather && timekeeper.weatherBuf) { _weather->setText(timekeeper.weatherBuf); }
-                    break;
-
-                case SHOWRSSIMODE:
-#    ifndef HIDE_RSSI
-                    _applyRssiMode();
-#    endif
                     break;
 
                 case INVALIDATETHEMEWIDGETS: invalidateThemeWidgets(); break;
@@ -688,7 +835,7 @@ void Display::loop() {
     }
 
 #    ifndef HIDE_IP
-    if (_ipbox && !network.beginReconnect && WiFi.status() == WL_CONNECTED) {
+    if (_ipbox && config.store.showSsid && !network.beginReconnect && WiFi.status() == WL_CONNECTED) {
         const uint32_t now = millis();
         if (!networkInfoSwitchStarted) {
             lastNetworkInfoSwitchMs = now;
@@ -720,10 +867,6 @@ void Display::moveInputSelect(int delta) {
 }
 
 void Display::_setRSSI(int rssi) {
-    if (config.store.rssiAsText && _rssibox) {
-        _rssibox->setText(rssi, "%ddBm");
-        return;
-    }
     if (_wifiwidget) {
         _wifiwidget->setRSSI(rssi);
         return;
@@ -744,6 +887,7 @@ void Display::_setRSSI(int rssi) {
 }
 
 void Display::_station() {
+    _channel();
     _meta->setAlign(metaConf.widget.align);
     if (config.station.name[0] == '.') {
         _meta->setText(config.station.name + 1);
@@ -751,6 +895,17 @@ void Display::_station() {
         _meta->setText(config.station.name);
     }
 
+}
+
+void Display::_channel() {
+    if (!_chbox) { return; }
+    if (config.getMode() == PM_BLUETOOTH) {
+        _chbox->setText("BT-Input");
+    } else if (config.getMode() == PM_SDCARD) {
+        _chbox->setText(config.lastStation(), "SD:%d");
+    } else {
+        _chbox->setText(config.lastStation(), config.isDlnaMode() ? "DLNA:%d" : "WEB:%d");
+    }
 }
 
 char* split(char* str, const char* delim) {

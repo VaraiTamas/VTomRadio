@@ -40,6 +40,7 @@ kijelzőhöz készült és csak az audioI2S DAC eszközzel működik megfelelőe
 - Telepítés után a bal oldali menüben EXTENSIONS gombra kattintva a keresőbe írd be: PlatformIO IDE és telepítsd. 
 - A projektet a VTomRadio/VTomRadio/VTomRadio.code-workspace fájl megnyitásával tudod elindítani.  
 - A program automatikusan letölti a szükséges könyvtárakat, de ha valamiért nem sikerülne, akkor a platformio.ini fájlban megadott könyvtárakat manuálisan is telepítheted.
+
 - Első telepítés előtt célszerű a teljes flash memória törlése az előző verziók maradványainak eltávolítása érdekében!
 ```
 pio run --target erase
@@ -62,26 +63,19 @@ pio run --target uploadfs
 
 - Amennyiben mindig a hangerő jelenik meg ellenőrízd a következőket:
    - Az LCD kijelzőn nem szabad bekötni a MISO_13 vezetéket, mert arra nincs szökség!
-   - Ha nem használsz touch funkciót, akkor ne definiáld a myoptions.h fájlban, kommenteld ki!  
-```cpp
-/* Touch */
-// #define TS_MODEL TS_MODEL_XPT2046
-// #define TS_CS    3
-```   
+   - Ha nem használsz touch funkciót, akkor ne definiáld a myoptions.h fájlban, kommenteld ki // jellel!  
+
 
 ## Nyelvek, teruleti beallitasok:
 
-Aprogram beépített nyelveket és területi beállításokat tartalmaz HU, PL, GR, EN, RU, NL, CZ, SK, UA, DE nyelveken.   
+Aprogram beépített nyelveket és területi beállításokat tartalmaz HU, PL, GR, EN, RU, NL, CZ, SK, UA, DE, ES nyelveken.   
 A myoptions.h fájlban az alábbi paranccsal állíthatod be.   
 ```cpp
 #define LANGUAGE HU
 ```
 
 
-A myoptions.h fájlban beállított pin-ek ajánlottak a helyes működéshez. 
-
-Itt tovább alakítható.
-https://trip5.github.io/ehRadio_myoptions/generator.html 
+A myoptions.h fájlban beállított pin-ek ajánlottak a helyes működéshez. A PCB verzióktól függően több ajánlás létezik, melyek elérhetőek a PCB saját dokumentációjában.
 
 Az ESP modulról itt olvasható:   
 esp32-S3-devkit-C1 44 pins https://randomnerdtutorials.com/esp32-s3-devkitc-pinout-guide 
@@ -106,14 +100,18 @@ A névnapok tárolása az alábbi fájlokban történik.
 Ha más nyelven szeretnéd használni vedd fel velem a kapcsolatot.
 
 A névnapok megjelenítése a WEB-es felületen kikapcsolható options/ SYSTEM-> Nameday gombbal. 
+Bluetooth-bemeneten kívül a bitrate widget bekapcsolt névnap esetén vízszintes,
+kikapcsolva négyzetes. Bluetooth-bemenetnél mindig vízszintes, Bluetooth-jellel
+és a jelentett kodek nevével.
 
 ## Hangerogorbe (Volume Curve) beallitasa 
 A program lehetőséget biztosít a hangerő 0 - 21 értékeinek személyreszabására a VOLUME CURVE funkcióval, amely lehetővé teszi minden hangerő állás személyreszabását -60 - 0 dB értékek között. A VOLUME CURVE beállítása a WEB UI-ban a hangszínszabályzó lenyitásánál a VOLUME CURVE... gombbal indítható.
 Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [Hangerőgörbe (volume curve) működése](Doc/volcurve.md)
 
 ## PCB nyomtatott aramkor:
-- A PCB nyomtatott áramkör a VTom Radio projekthez készült. Az összeállításhoz szükséges leírásokat, kapcsolási rajzot, alkatrészlistát és a nyomtatott áramkör tervrajzát a PCB/PCB_2026_06_21 mappában találod.  
-Itt olvashatsz róla bővebben: [PCB_2026_06_21](PCB/PCB_2026_06_21/readme.md)
+- A PCB nyomtatott áramkörök a VTom Radio projekthez készültek. Az összeállításhoz szükséges leírásokat, kapcsolási rajzot, alkatrészlistát és a nyomtatott áramkör tervrajzát verziótól függően a PCB mappában találod.  
+ [PCB_2026_06_21](PCB/PCB_2026_06_21/readme.md)  
+ [PCB_2026_11_07](PCB/PCB_2026_11_07/readme.md) (Bluetooth funkcióval!)
 
 ## 3D nyomtatasi tervek
 - IPS 4.0 Inch, SPI, ILI9488 Factory TFT LCD 480*320, 14 Pin Electronic Board  
@@ -130,6 +128,46 @@ Itt olvashatsz róla bővebben: [PCB_2026_06_21](PCB/PCB_2026_06_21/readme.md)
     <img src="images/buymeacoffee.png" width="200">
 </a> 
 
+## v0.3.0   
+- Új Bluetooth támogatás FSC-BT1058 modullal (by Simon Zsolt)
+- Új Bluetooth szerkesztő a képernyőn és a WEB UI -on (bt.html).
+- Megújult lejátszási lista egyszerre hét sort mutat, és fix vagy mozgó kurzoros módban is használható. (LVGL)
+- Az encoder_1 gombjának dupla kattintása megnyitja a görgethető kártyás menüt. (LVGL)
+   - Vissza a lejátszóhoz,
+   - Forrásválasztás,
+   - Bluetooth.
+- Megújult forrásválasztó:. (LVGL)
+   -  WEB rádió,
+   -  SD kártya,
+   -  DLNA,
+   -  Bluetooth
+- A lejátszó láblécében látszik az aktív forrás.
+- A Bluetooth menükártyán LCD-n  és WEB UI -on is látható a
+   - párosított eszköz neve
+   - kodek
+   - mintavételi frekvencia
+   - jelerősség.
+ - Kapcsolódás és bontás egy koppintással megy.
+ - Új eszközt a + gombbal lehet keresni és párosítani.
+ - Párosítás törlése megerősítéssel lehetséges.
+ - Új Bluetooth jelzés a kijelzőn, a Wi-Fi ikon előtt.
+ - Bluetooth-bemenetnél a bitrate widget a bitrate helyett a kodek nevét mutatja.
+- A kijelzőn megszűnt a WiFi RSSI kijelzés. A WEB UI -on továbbra is látható.
+- Bővített témaszerkesztő
+   - A témaszerkesztőben új blokkok: BT CARDS és BT WIDGET.
+   - A korábbi témák továbbra is használhatók.
+   - Új alapértelmezett téma fájlok a Custom_themes mappában (2026-11-27 v4)
+- A 320×240-es kijelzőn az íves WiFi jel helyett új, öt oszlopos Wi-Fi jelerősség-jelző került be.
+- Távirányító (IR)
+   - az IRremoteESP8266 könyvtár helyett natív ESP IR kezelés került be. Gyorsabb, kisebb IR dekódolás, és kisebb lett a program mérete.
+   - A régebben mentett IR kódok továbbra is működnek.
+   - Az /ir.html tanítóoldal alsó sora most MENU · 0 · SRC. 
+   - A MENU gomb a menüt, az SRC közvetlenül a forrásválasztót nyitja meg.
+   - A forrásválasztóban a CH− és a CH+ lépteti a kijelölést, a PLAY / STOP választ.
+- Az új kifejezések fordítása minden nyelvi fájlban frissültek (HU, EN, DE, PL, NL, SK, CZ, ES, GR, RU, UA, IT).
+- A kijelzőn az IP cím helyén az SSID kijelzés kikapcsolható a WEB UI -on.
+- Stabilabb memóriakezelés és javított webszerver-kezelés.
+- A frissítés teljes FLASH törlést igényel.
 ## v0.2.7
 - NEXTION kijelző támogatás megszűntetve.
 ## v0.2.6

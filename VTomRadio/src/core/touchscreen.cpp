@@ -61,14 +61,16 @@ void TouchScreen::loop() {
     static int      favHold = -1;
     static bool     favLongTriggered = false;
 #    endif
-    static uint32_t lastTouchMs = 0;
-    static bool     lastStTouched = false;
 
     if (!_checklpdelay(20, _touchdelay)) { return; }
 
     // ---- LovyanGFX touch beolvasás ----
     uint16_t x = 0, y = 0;
     bool     istouched = dsp.getTouch(&x, &y);
+    if (_ignoreUntilReleased) {
+        if (!istouched) _ignoreUntilReleased = false;
+        return;
+    }
 
     // CSAK AKKOR frissítsük a touchX/Y-t, ha tényleg érintés van!
     // Ha istouched hamis, akkor a touchX/Y maradjon az előző érvényes érték.
@@ -80,12 +82,12 @@ void TouchScreen::loop() {
         if (config.store.xTouchMirroring) { touchX = _width - 1 - touchX; }
         if (config.store.yTouchMirroring) { touchY = _height - 1 - touchY; }
 
-        lastTouchMs = millis();
+        _lastTouchMs = millis();
     }
 
-    bool stTouched = (istouched || ((uint32_t)(millis() - lastTouchMs) < 120));
-    bool newTouch = (stTouched && !lastStTouched);
-    bool endTouch = (!stTouched && lastStTouched);
+    bool stTouched = (istouched || (_lastTouchMs != 0 && (uint32_t)(millis() - _lastTouchMs) < 120));
+    bool newTouch = (stTouched && !_lastStTouched);
+    bool endTouch = (!stTouched && _lastStTouched);
 
 #    if (DSP_WIDTH == 480) && (DSP_HEIGHT == 320)
     // Auto-exit presets screen after 15s
@@ -167,8 +169,12 @@ void TouchScreen::loop() {
                             if (display.mode() == PLAYER || display.mode() == STATIONS) {
                                 int16_t yDelta = map(abs(touchStation - touchY), 0, _height, 0, TS_STEPS_Y);
                                 if (yDelta >= 1) {
-                                    if (display.mode() != STATIONS) { display.putRequest(NEWMODE, STATIONS); }
-                                    controlsEvent((touchStation - touchY) < 0);
+                                    // A listára váltás közben a controlsEvent még hangerőt módosítana, ezért csak módváltás történik.
+                                    if (display.mode() != STATIONS) {
+                                        display.putRequest(NEWMODE, STATIONS);
+                                    } else {
+                                        controlsEvent((touchStation - touchY) < 0);
+                                    }
                                     touchStation = touchY;
                                 }
                             }
@@ -281,7 +287,7 @@ void TouchScreen::loop() {
             direct = TSD_STAY;
         }
     }
-    lastStTouched = stTouched;
+    _lastStTouched = stTouched;
 }
 
 bool TouchScreen::_checklpdelay(int m, uint32_t& tstamp) {

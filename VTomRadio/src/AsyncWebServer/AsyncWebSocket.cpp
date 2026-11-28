@@ -20,6 +20,7 @@
 */
 #include "Arduino.h"
 #include "AsyncWebSocket.h"
+#include "WebMemory.h"
 
 #include <libb64/cencode.h>
 
@@ -68,11 +69,7 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
 
   if(len > space) len = space;
 
-  uint8_t *buf = (uint8_t*)malloc(headLen);
-  if(buf == NULL){
-    //os_printf("could not malloc %u bytes for frame header\n", headLen);
-    return 0;
-  }
+  uint8_t buf[8];
 
   buf[0] = opcode & 0x0F;
   if(final)
@@ -90,10 +87,8 @@ size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool 
   }
   if(client->add((const char *)buf, headLen) != headLen){
     //os_printf("error adding %lu header bytes\n", headLen);
-    free(buf);
     return 0;
   }
-  free(buf);
 
   if(len){
     if(len && mask){
@@ -140,7 +135,7 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(uint8_t * data, size_t 
     return; 
   }
 
-  _data = new uint8_t[_len + 1];
+  _data = async_web::allocateBuffer(_len + 1);
 
   if (_data) {
     memcpy(_data, data, _len);
@@ -155,7 +150,7 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(size_t size)
   ,_lock(false)
   ,_count(0)
 {
-  _data = new uint8_t[_len + 1]; 
+  _data = async_web::allocateBuffer(_len + 1);
 
   if (_data) {
     _data[_len] = 0; 
@@ -173,9 +168,8 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(const AsyncWebSocketMes
   _lock = copy._lock;
   _count = 0;
 
-  if (_len) {
-    _data = new uint8_t[_len + 1]; 
-    _data[_len] = 0; 
+  if (_len && copy._data) {
+    _data = async_web::allocateBuffer(_len + 1);
   } 
 
   if (_data) {
@@ -205,7 +199,7 @@ AsyncWebSocketMessageBuffer::AsyncWebSocketMessageBuffer(AsyncWebSocketMessageBu
 AsyncWebSocketMessageBuffer::~AsyncWebSocketMessageBuffer()
 {
     if (_data) {
-      delete[] _data; 
+      free(_data);
     }
 }
 
@@ -214,11 +208,11 @@ bool AsyncWebSocketMessageBuffer::reserve(size_t size)
   _len = size; 
 
   if (_data) {
-    delete[] _data;
+    free(_data);
     _data = nullptr; 
   }
 
-  _data = new uint8_t[_len + 1];
+  _data = async_web::allocateBuffer(_len + 1);
 
   if (_data) {
     _data[_len] = 0;
@@ -286,7 +280,7 @@ AsyncWebSocketBasicMessage::AsyncWebSocketBasicMessage(const char * data, size_t
 {
   _opcode = opcode & 0x07;
   _mask = mask;
-  _data = (uint8_t*)malloc(_len+1);
+  _data = async_web::allocateBuffer(_len+1);
   if(_data == NULL){
     _len = 0;
     _status = WS_MSG_ERROR;
@@ -390,7 +384,7 @@ AsyncWebSocketMultiMessage::AsyncWebSocketMultiMessage(AsyncWebSocketMessageBuff
   _opcode = opcode & 0x07;
   _mask = mask;
 
-  if (buffer) {
+  if (buffer && buffer->get()) {
     _WSbuffer = buffer; 
     (*_WSbuffer)++; 
     _data = buffer->get(); 
@@ -1203,6 +1197,10 @@ void AsyncWebSocket::handleRequest(AsyncWebServerRequest *request){
 AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(size_t size)
 {
   AsyncWebSocketMessageBuffer * buffer = new AsyncWebSocketMessageBuffer(size); 
+  if (buffer && !buffer->get()) {
+    delete buffer;
+    return nullptr;
+  }
   if (buffer) {
     AsyncWebLockGuard l(_lock);
     _buffers.add(buffer);
@@ -1213,6 +1211,10 @@ AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(size_t size)
 AsyncWebSocketMessageBuffer * AsyncWebSocket::makeBuffer(uint8_t * data, size_t size)
 {
   AsyncWebSocketMessageBuffer * buffer = new AsyncWebSocketMessageBuffer(data, size); 
+  if (buffer && !buffer->get()) {
+    delete buffer;
+    return nullptr;
+  }
   
   if (buffer) {
     AsyncWebLockGuard l(_lock);

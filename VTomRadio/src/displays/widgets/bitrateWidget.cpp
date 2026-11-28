@@ -4,6 +4,7 @@
 #    include "../display_select.h"
 #    include "widgets.h"
 #    include "../../core/fonts.h"
+#    include "bitrate_layout.h"
 
 BitrateWidget::~BitrateWidget() {
     if (_spr) {
@@ -31,15 +32,11 @@ void BitrateWidget::init(BitrateBoxConfig boxconf, uint16_t fgcolor, uint16_t bg
     }
 }
 
-void BitrateWidget::_ensureSprite() {
-    bool flat = _isFlat();
-
-    uint16_t w = flat ? _box.dimension * 2 : _box.dimension;
-    uint16_t h = flat ? _box.dimension / 2 : _box.dimension;
-
+void BitrateWidget::_ensureSprite(uint16_t w, uint16_t h) {
     if (_spr && (_spr->width() == w) && (_spr->height() == h)) return; // ha van srite és mérete is jó, nem csinál semmit
 
     if (_spr) {
+        _clear();
         _spr->deleteSprite();
     } else {
         _spr = new LGFX_Sprite(&dsp);
@@ -90,7 +87,16 @@ void BitrateWidget::setBitrate(uint16_t bitrate) {
 }
 
 void BitrateWidget::setFormat(BitrateFormat format) {
+    _bluetooth = false;
     _format = format;
+    _draw();
+}
+
+void BitrateWidget::setBluetoothInfo(const char* codec) {
+    _bluetooth = true;
+    if (codec && !strcmp(codec, "aptX Adaptive")) codec = "aptX-AD";
+    snprintf(_btCodec, sizeof(_btCodec), "%s",
+             codec && codec[0] && strcmp(codec, "unknown") ? codec : "---");
     _draw();
 }
 
@@ -101,17 +107,16 @@ void BitrateWidget::_draw() {
     _fgcolor = config.theme.bitrate;
     _bgcolor = config.theme.background;
 
-    if (_format == BF_UNKNOWN || _bitrate == 0) {
+    if (!_bluetooth && (_format == BF_UNKNOWN || _bitrate == 0)) {
         _clear();
         // return;
     }
 
-    _ensureSprite(); // Sprite létrehozása vagy újraméretezése, ha szükséges
-    _applyFont();    // Font beállítása (VLW vagy default) a textsize alapján
+    const BitrateLayout layout = bitrateLayout(_box.dimension, config.store.nameday, _bluetooth);
+    _ensureSprite(layout.width, layout.height);
+    if (!_bluetooth) _applyFont();
 
     _spr->fillSprite(_bgcolor);
-
-    bool flat = _isFlat();
 
     int w = _spr->width();
     int h = _spr->height();
@@ -162,40 +167,94 @@ void BitrateWidget::_draw() {
         case BF_OPU: fmt = "OPU"; break;
         default: fmt = "---"; break;
     }
+    if (_bluetooth) fmt = _btCodec;
 
     _spr->setTextDatum(middle_center);
+    const auto fitText = [this](const char* text, int maxWidth, int maxHeight) {
+        const float baseSize = _usingVlw ? 1.0f : 2.0f;
+        _spr->setTextSize(baseSize);
+        const int textWidth = _spr->textWidth(text);
+        const int textHeight = _spr->fontHeight();
+        float scale = 1.0f;
+        if (textWidth > maxWidth && maxWidth > 0)
+            scale = static_cast<float>(maxWidth) / textWidth;
+        if (textHeight > maxHeight && maxHeight > 0) {
+            const float heightScale = static_cast<float>(maxHeight) / textHeight;
+            if (heightScale < scale) scale = heightScale;
+        }
+        _spr->setTextSize(baseSize * scale);
+    };
+
+    if (_bluetooth) {
+        const auto bounds = bluetoothBadgeLayout(w, h, 0);
+        NamedayWidgetConfig namedayConfig;
+        memcpy_P(&namedayConfig, &namedayConf, sizeof(namedayConfig));
+        const struct {
+            uint16_t size;
+            const uint8_t* font;
+        } fonts[] = {
+            {20, font_vlw_20}, {18, font_vlw_18}, {16, font_vlw_16},
+            {14, font_vlw_14}, {12, font_vlw_12}, {9, font_vlw_9}, {8, font_vlw_8}
+        };
+        bool fontFits = false;
+        for (const auto& font : fonts) {
+            if (font.size > namedayConfig.textsize1 || !font.font || !_spr->loadFont(font.font)) continue;
+            _spr->setTextSize(1);
+            if (_spr->textWidth(fmt) <= bounds.textMaxWidth && _spr->fontHeight() <= h - 2) {
+                fontFits = true;
+                break;
+            }
+        }
+        if (!fontFits) {
+            _spr->unloadFont();
+            _spr->setFont(nullptr);
+            _spr->setTextSize(1);
+        }
+        const int textWidth = _spr->textWidth(fmt);
+        const auto badge = bluetoothBadgeLayout(w, h, textWidth < bounds.textMaxWidth ? textWidth : bounds.textMaxWidth);
+        const int iconBottom = badge.iconTop + badge.iconHeight - 1;
+        const int quarter = (badge.iconHeight - 1) / 4;
+        _spr->drawLine(badge.iconX, badge.iconTop, badge.iconX, iconBottom, _fgcolor);
+        _spr->drawLine(badge.iconX, badge.iconTop, badge.iconX + badge.iconHalfWidth, badge.iconTop + quarter, _fgcolor);
+        _spr->drawLine(badge.iconX + badge.iconHalfWidth, badge.iconTop + quarter,
+                       badge.iconX - badge.iconHalfWidth, iconBottom - quarter, _fgcolor);
+        _spr->drawLine(badge.iconX - badge.iconHalfWidth, badge.iconTop + quarter,
+                       badge.iconX + badge.iconHalfWidth, iconBottom - quarter, _fgcolor);
+        _spr->drawLine(badge.iconX + badge.iconHalfWidth, iconBottom - quarter, badge.iconX, iconBottom, _fgcolor);
+        _spr->setTextDatum(middle_left);
+        _spr->setTextColor(_fgcolor, _bgcolor);
+        _spr->setClipRect(badge.textX, 1, w - badge.textX - 1, h - 2);
+        _spr->drawString(fmt, badge.textX, h / 2);
+        _spr->clearClipRect();
+        _spr->pushSprite(_config.left, _config.top);
+        return;
+    }
 
     /****** ELRENDEZÉS ******/
-    if (!flat) {
-        // 🔲
-        // Ha nem flat, akkor négyzetes elrendezés: bitrate fent, formátum lent
-        _spr->setTextColor(_fgcolor, _bgcolor);
-        _spr->drawString(_buf, w / 2, h / 4);
-        int halfH = h / 2;
+    _spr->setTextColor(_fgcolor, _bgcolor);
+    fitText(_buf, layout.fieldWidth - 4, layout.fieldHeight);
+    _spr->drawString(_buf, layout.valueX, layout.valueY);
+    if (layout.horizontal) {
+        const int halfW = w / 2;
         if (_box.radius > 0) {
-            _spr->fillRoundRect(0, halfH, w, halfH, _box.radius, _fgcolor);
+            _spr->fillRoundRect(halfW, 0, w - halfW, h, _box.radius, _fgcolor);
+            _spr->fillRect(halfW, 0, _box.radius, h, _fgcolor);
+        } else {
+            _spr->fillRect(halfW, _box.border, w - halfW - _box.border,
+                           h - _box.border * 2, _fgcolor);
+        }
+    } else {
+        const int halfH = h / 2;
+        if (_box.radius > 0) {
+            _spr->fillRoundRect(0, halfH, w, h - halfH, _box.radius, _fgcolor);
             _spr->fillRect(0, halfH, w, _box.radius, _fgcolor);
         } else {
-            _spr->fillRect(0, halfH, w, halfH, _fgcolor);
+            _spr->fillRect(0, halfH, w, h - halfH, _fgcolor);
         }
-        _spr->setTextColor(_bgcolor, _fgcolor);
-        _spr->drawString(fmt, w / 2, (h * 3) / 4);
-    } else {
-        // ▭ LAPOS
-        // Ha flat, akkor két részre osztott téglalap: bitrate balra, formátum jobbra
-        int halfW = w / 2;
-        _spr->setTextColor(_fgcolor, _bgcolor);
-        _spr->drawString(_buf, halfW / 2, h / 2);
-        if (_box.radius > 0) {
-            _spr->fillRoundRect(halfW, 0, halfW, h, _box.radius, _fgcolor);
-            _spr->fillRect(halfW, 0, _box.radius, h, _fgcolor);
-
-        } else {
-            _spr->fillRect(halfW, _box.border, halfW - _box.border, h - _box.border * 2, _fgcolor);
-        }
-        _spr->setTextColor(_bgcolor, _fgcolor);
-        _spr->drawString(fmt, halfW + halfW / 2, h / 2);
     }
+    _spr->setTextColor(_bgcolor, _fgcolor);
+    fitText(fmt, layout.fieldWidth - 4, layout.fieldHeight);
+    _spr->drawString(fmt, layout.formatX, layout.formatY);
     _spr->pushSprite(_config.left, _config.top);
     /*
     //#if // OLED DISPLAY
@@ -240,29 +299,14 @@ void BitrateWidget::_draw() {
     */
 }
 
-inline bool BitrateWidget::_isFlat() {
-    return (config.store.nameday && DSP_MODEL != DSP_SSD1322);
-}
-
 void BitrateWidget::_clear() {
-    if (_isFlat()) {
-        dsp.fillRect(_config.left, _config.top, _box.dimension * 2, _box.dimension / 2, config.theme.background); // _bgcolor  próba szürke 0x7BEF
-    } else {
-        dsp.fillRect(_config.left, _config.top, _box.dimension, _box.dimension, config.theme.background); // _bgcolor  próba szürke 0x7BEF
+    if (_spr) {
+        dsp.fillRect(_config.left, _config.top, _spr->width(), _spr->height(), config.theme.background);
     }
-}
-
-/* Törli mindkét bitratewidget területét és a namedayt is */
-void BitrateWidget::clearAll() {
-    dsp.fillRect(_config.left, _config.top, _box.dimension * 2, _box.dimension, config.theme.background); // _bgcolor zöld próba 0xAEE5
 }
 
 void BitrateWidget::refresh() {
     _clear();
-    if (_spr) {
-        _spr->deleteSprite();
-        _spr = nullptr;
-    }
     _draw();
 }
 

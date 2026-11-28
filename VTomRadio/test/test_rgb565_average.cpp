@@ -1,0 +1,8 @@
+#include "../src/displays/widgets/rgb565_average.h"
+
+static_assert(averageRgb565(0xffff, 0xffff, 0xffff, 0xffff) == 0xffff, "White is preserved");
+static_assert(averageRgb565(0x0000, 0x0000, 0x0000, 0x0000) == 0x0000, "Black is preserved");
+static_assert(averageRgb565(0xf800, 0xf800, 0x0000, 0x0000) == 0x8000, "Red edge");
+static_assert(averageRgb565(0x07e0, 0x07e0, 0x0000, 0x0000) == 0x0400, "Green edge");
+static_assert(averageRgb565(0x001f, 0x001f, 0x0000, 0x0000) == 0x0010, "Blue edge");
+static_assert(averageRgb565(0xf800, 0x07e0, 0x001f, 0x0000) == 0x4208, "Mixed colors");

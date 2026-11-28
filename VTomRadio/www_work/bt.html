@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VTom Radio - Bluetooth</title>
+  <link rel="stylesheet" href="theme.css" type="text/css">
+  <link rel="stylesheet" href="style.css?bt=4" type="text/css">
+  <script src="variables.js"></script>
+  <script src="script.js"></script>
+</head>
+<body>
+  <main id="content">
+    <section id="group_bt">
+      <div class="title"><span>bluetooth</span></div>
+      <div class="flex-row bt-compact-row">
+        <div class="inputwrap">
+          <label for="bt-role" class="inputtitle keepcase">Input / Output selector</label>
+          <select id="bt-role" class="textinput">
+            <option value="0">Input: Phone → Radio</option>
+            <option value="1">Output: Radio → Speaker</option>
+          </select>
+        </div>
+        <button type="button" id="bt-role-apply" class="bt-enter" aria-label="Apply mode" title="Apply mode" disabled>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 5v7H5m0 0 5-5m-5 5 5 5"/></svg>
+        </button>
+      </div>
+      <p id="bt-feedback" role="status" aria-live="polite"></p>
+      <div id="bt-input-settings" class="hidden">
+        <div class="row-title"><span>Bluetooth input</span></div>
+        <p>Play audio from a phone or other device through the radio. Radio stations are unavailable in this mode.</p>
+        <div class="flex-row bt-compact-row">
+          <div class="inputwrap">
+            <span class="inputtitle keepcase">Device name</span>
+            <input id="bt-alias" class="textinput" type="text" maxlength="31">
+          </div>
+          <button type="button" id="bt-alias-apply" class="bt-enter" aria-label="Save name" title="Save name" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 5v7H5m0 0 5-5m-5 5 5 5"/></svg>
+          </button>
+        </div>
+        <div class="flex-row">
+          <button type="button" id="bt-discoverable" class="checkbox bt-discoverable" role="switch" aria-checked="false" disabled>
+            <span class="knob" aria-hidden="true"></span>
+            <span>Visible to nearby devices <span id="bt-discoverable-status">(unknown)</span></span>
+          </button>
+        </div>
+        <p>Paired devices (connect or disconnect from the phone or other source):</p>
+        <div class="flex-row bt-device-actions">
+          <button type="button" id="bt-input-refresh" class="bt-refresh">Refresh paired devices</button>
+        </div>
+        <div id="bt-paired"></div>
+      </div>
+      <div id="bt-output-settings" class="hidden">
+        <div class="row-title"><span>Audio output settings</span></div>
+        <div class="flex-row bt-toggle-row">
+          <button type="button" id="bt-autoconn" class="checkbox bt-toggle" role="switch" aria-checked="false" aria-labelledby="bt-autoconn-label" disabled>
+            <span class="knob" aria-hidden="true"></span>
+          </button>
+          <span id="bt-autoconn-label">Reconnect paired speaker automatically <span id="bt-autoconn-status">(unknown)</span></span>
+        </div>
+        <div class="flex-row bt-compact-row">
+          <div class="inputwrap">
+            <span class="inputtitle keepcase">Audio output</span>
+            <select id="bt-route" class="textinput">
+              <option value="0">Bluetooth only</option>
+              <option value="1">Bluetooth and local DAC</option>
+              <option value="2">Local DAC only</option>
+            </select>
+          </div>
+          <button type="button" id="bt-route-apply" class="bt-enter" aria-label="Apply output" title="Apply output" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 5v7H5m0 0 5-5m-5 5 5 5"/></svg>
+          </button>
+        </div>
+        <div class="bt-device-heading">
+          <strong>Paired devices</strong>
+          <span id="bt-devices-busy" class="bt-hourglass hidden" role="img" aria-label="Bluetooth module is switching, please wait" title="Please wait...">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12M6 22h12M7 2v4.5a5 5 0 0 0 2 4l1.5 1.5-1.5 1.5a5 5 0 0 0-2 4V22M17 2v4.5a5 5 0 0 1-2 4L13.5 12l1.5 1.5a5 5 0 0 1 2 4V22"/></svg>
+          </span>
+        </div>
+        <div class="flex-row bt-device-actions">
+          <button type="button" id="bt-output-refresh" class="bt-refresh">Refresh paired devices</button>
+        </div>
+        <div id="bt-devices"></div>
+        <p id="bt-devices-empty">No paired devices. Refresh the list or scan for speakers.</p>
+        <div class="bt-scan-section">
+          <div class="flex-row bt-device-actions">
+            <button type="button" id="bt-scan">Scan</button>
+            <button type="button" id="bt-scan-stop">Stop scan</button>
+          </div>
+          <strong>Available devices</strong>
+          <div id="bt-discovered"></div>
+          <p id="bt-discovered-empty">No new Bluetooth devices found.</p>
+        </div>
+      </div>
+      <dialog id="bt-device-dialog" aria-labelledby="bt-dialog-name">
+        <h3 id="bt-dialog-name"></h3>
+        <p>MAC address: <span id="bt-dialog-address"></span></p>
+        <p>Disconnect the device before removing its pairing.</p>
+        <div class="flex-row">
+          <button type="button" id="bt-dialog-forget">Forget device</button>
+          <button type="button" id="bt-dialog-close">Close</button>
+        </div>
+      </dialog>
+    </section>
+    <a class="fb bt-back" href="/">Back to player</a>
+  </main>
+</body>
+</html>

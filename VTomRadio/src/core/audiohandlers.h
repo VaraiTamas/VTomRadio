@@ -4,6 +4,9 @@
 #include "../audioI2S/Audio.h"
 #include "../displays/tools/language.h"
 #include "audiohelpers.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#endif
 
 String currentArtist = "";
 String currentTitle = "";
@@ -86,6 +89,11 @@ void my_audio_info(Audio::msg_t m) {
 
   // Debug: mindent kiírunk
   Serial.printf("##AUDIO -> e:%d  m.s:'%s'  m.msg:'%s'\n", static_cast<int>(m.e), s, msg);
+#ifdef USE_BLUETOOTH
+  if (m.e == Audio::evt_log && strstr(msg, "Request \"") && strstr(msg, "failed!")) {
+    bluetooth.logSourcePlaybackHeap("after request failure");
+  }
+#endif
 
   // Ha a kimenet zárolva, semmit nem frissítünk
   if (player.lockOutput) {

@@ -228,6 +228,11 @@
         { k: "vol_high",        lbl: "VOL_HIGH" },
         { k: "vol_icon",        lbl: "VOL_ICON" }
       ]},
+      { label: "BT WIDGET", items: [
+        { k: "bt_widget_bg",       lbl: "BACKGROUND", default: "#000000" },
+        { k: "bt_widget_inactive", lbl: "INACTIVE",   default: "#323232" },
+        { k: "bt_widget_active",   lbl: "ACTIVE",     default: "#4B95D6" }
+      ]},
       { label: "WIFI WIDGET", items: [
         { k: "wifi_bg",         lbl: "WIFI_BG" },
         { k: "wifi_border",     lbl: "WIFI_BORDER" },
@@ -247,23 +252,31 @@
         { k: "ch_bg",           lbl: "CH_BG" },
         { k: "ch_border",       lbl: "CH_BORDER" }
       ]},
-      { label: "RSSI WIDGET", items: [
-        { k: "rssi",            lbl: "RSSI_TEXT" },
-        { k: "rssi_bg",         lbl: "RSSI_BG" },
-        { k: "rssi_border",     lbl: "RSSI_BORDER" }
-      ]},
       { label: "BUFFER", items: [
         { k: "buffer",          lbl: "BUFFER" }
       ]},
       { label: "PLAYLIST", items: [
-        { k: "pl_current",      lbl: "PL_CURRENT" },
-        { k: "pl_current_bg",   lbl: "PL_CURRENT_BG" },
-        { k: "pl_current_fill", lbl: "PL_CURRENT_FILL" },
-        { k: "playlist_0",      lbl: "PLAYLIST_0" },
-        { k: "playlist_1",      lbl: "PLAYLIST_1" },
-        { k: "playlist_2",      lbl: "PLAYLIST_2" },
+        { k: "pl_header",       lbl: "HEADER" },
+        { k: "header_line",     lbl: "HEADER_LINE" },
         { k: "playlist_3",      lbl: "PLAYLIST_3" },
-        { k: "playlist_4",      lbl: "PLAYLIST_4" }
+        { k: "playlist_2",      lbl: "PLAYLIST_2" },
+        { k: "playlist_1",      lbl: "PLAYLIST_1" },
+        { k: "pl_current",      lbl: "PL_CURRENT" },
+        { k: "pl_current_fill", lbl: "PL_CURRENT_FILL" },
+        { k: "pl_footer",       lbl: "FOOTER" }
+      ]},
+      { label: "BT CARDS", items: [
+        { k: "bt_background", lbl: "BACKGROUND", default: "#0A0A0A" },
+        { k: "bt_card",       lbl: "CARD",       default: "#272727" },
+        { k: "bt_border",     lbl: "BORDER",     default: "#4B95D6" },
+        { k: "bt_focus",      lbl: "FOCUS",      default: "#FFFFFF" },
+        { k: "bt_text",       lbl: "TEXT",       default: "#CCCCCC" },
+        { k: "bt_muted",      lbl: "MUTED",      default: "#999999" },
+        { k: "bt_connected",  lbl: "CONNECTED",  default: "#4FC47A" },
+        { k: "bt_icon",       lbl: "ICON",       default: "#CCCCCC" },
+        { k: "bt_button",     lbl: "BUTTON",     default: "#555555" },
+        { k: "bt_codec_bg",   lbl: "CODEC_BG",   default: "#666666" },
+        { k: "bt_codec_text", lbl: "CODEC_TEXT", default: "#FFFFFF" }
       ]},
       { label: "PRESETS", items: [
         { k: "prst_button",     lbl: "PRST_BUTTON" },
@@ -278,6 +291,8 @@
       ]}
     ];
     const keys = groups.flatMap((g) => g.items.map((item) => item.k));
+    const defaults = Object.fromEntries(groups.flatMap((g) =>
+      g.items.filter((item) => item.default).map((item) => [item.k, item.default])));
 
     const grid = document.getElementById("themeGrid");
     const status = document.getElementById("status");
@@ -348,7 +363,7 @@
     function normalizeThemeObject(obj) {
       const out = {};
       keys.forEach((key) => {
-        out[key] = normalizeHex(obj && obj[key] ? obj[key] : "#000000");
+        out[key] = normalizeHex(obj && obj[key] ? obj[key] : defaults[key] || "#000000");
       });
       return out;
     }
@@ -454,7 +469,8 @@
     async function saveTheme() {
       setStatus("Saving theme...", false);
       try {
-        const csv = themeToCsv(currentThemeObject());
+        const submittedTheme = currentThemeObject();
+        const csv = themeToCsv(submittedTheme);
         const resp = await fetch("/theme", {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -464,7 +480,8 @@
           const txt = await resp.text();
           throw new Error(txt || ("HTTP " + resp.status));
         }
-        const theme = normalizeThemeObject(await resp.json());
+        const savedTheme = await resp.json();
+        const theme = normalizeThemeObject(Object.assign({}, submittedTheme, savedTheme));
         buildGrid(theme);
         setStatus("Theme saved", false);
       } catch (err) {
@@ -516,6 +533,9 @@
         const hex = "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
         themeObj[key] = hex;
       });
+      if (!themeObj.header_line && themeObj.playlist_3) {
+        themeObj.header_line = themeObj.playlist_3;
+      }
       return themeObj;
     }
 

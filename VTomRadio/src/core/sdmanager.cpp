@@ -26,16 +26,26 @@ SPIClass  SDSPI(SD_SPI_HOST);
 
 SDManager sdman(FSImplPtr(new VFSImpl()));
 
+// A MISO láb lebegését (kijelzővel közös busz, külön SD modul) a belső felhúzó csökkenti.
+static void sdMisoPullup() {
+#if defined(SD_SPIPINS)
+  const int pins[] = { SD_SPIPINS }; // SCK, MISO, MOSI, CS
+  gpio_pullup_en((gpio_num_t)pins[1]);
+#endif
+}
+
 bool SDManager::start(){
   Serial.printf("[SD] start cs=%d speed=%lu host=%d\n", SDC_CS, (uint32_t)SDSPISPEED, (int)SD_SPI_HOST);
   pinMode(SDC_CS, OUTPUT);
   digitalWrite(SDC_CS, HIGH);
   vTaskDelay(10);
+  sdMisoPullup();
   ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
   Serial.printf("[SD] begin try1=%d\n", ready);
   vTaskDelay(10);
   if(!ready) {
     digitalWrite(SDC_CS, HIGH);
+    sdMisoPullup();
     ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
     Serial.printf("[SD] begin try2=%d\n", ready);
   }
@@ -50,6 +60,7 @@ bool SDManager::start(){
     Serial.printf("[SD] begin try4=%d\n", ready);
   }
   if (ready) {
+    sdMisoPullup();
     Serial.printf("[SD] mounted type=%u sizeMB=%llu\n", cardType(), cardSize() / (1024ULL * 1024ULL));
   }
   return ready;

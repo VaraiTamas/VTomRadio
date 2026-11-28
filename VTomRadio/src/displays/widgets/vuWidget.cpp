@@ -3,6 +3,9 @@
 #include "vuWidget.h"
 #include "../../core/player.h"
 #include "../../core/fonts.h"
+#ifdef USE_BLUETOOTH
+#include "../../core/bluetooth.h"
+#endif
 
 bool VuWidget::_labelsDrawn = false;
 
@@ -182,8 +185,19 @@ void VuWidget::_draw() {
     last_draw_time = now;
 
     uint16_t vulevel = player.getVUlevel();
-    uint8_t  vuLeft = (vulevel >> 8) & 0xFF;
-    uint8_t  vuRight = vulevel & 0xFF;
+    bool played = player.isRunning();
+#ifdef USE_BLUETOOTH
+    const bool btInput = config.getMode() == PM_BLUETOOTH && !config.isClockTTS;
+    if (btInput) {
+        vulevel = bluetooth.vuLevel();
+        played = bluetooth.audioActive();
+    }
+    uint8_t vuLeft = btInput ? (vulevel & 0xFF) : ((vulevel >> 8) & 0xFF);
+    uint8_t vuRight = btInput ? ((vulevel >> 8) & 0xFF) : (vulevel & 0xFF);
+#else
+    uint8_t vuLeft = (vulevel >> 8) & 0xFF;
+    uint8_t vuRight = vulevel & 0xFF;
+#endif
 
     uint16_t maxVU = max(vuLeft, vuRight);
     if (maxVU > config.vuRefLevel) { config.vuRefLevel = maxVU; }
@@ -191,8 +205,6 @@ void VuWidget::_draw() {
 
     uint16_t vuLpx = map(vuLeft, 0, config.vuRefLevel, 0, _vuConf.width);
     uint16_t vuRpx = map(vuRight, 0, config.vuRefLevel, 0, _vuConf.width);
-
-    bool played = player.isRunning();
 
     if (played) {
         // BAL csatorna

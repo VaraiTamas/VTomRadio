@@ -37,8 +37,7 @@ const FillConfig   heapbarConf    PROGMEM = {{ TFT_FRAMEWDT, DSP_HEIGHT-2, 0, WA
 // left,top, width, height, textsize, align, border, radius, fill, paddingX, paddingY
 const textBoxConfig bootstrConf   PROGMEM = {60, 255, 360, 35, 20, WA_CENTER, 1, 4, true, 0, 0};  // Boot szöveg a boot oldalra, középre igazítva, kerettel és háttérrel.
 const textBoxConfig ipBoxConf     PROGMEM = {TFT_FRAMEWDT, 288, 150, 25, 18, WA_CENTER, 1, 4, true, 0, 0};
-const textBoxConfig chBoxConf     PROGMEM = {290, 288, 80, 25, 18, WA_CENTER, 1, 4, true, 0, 0};
-const textBoxConfig rssiBoxConf   PROGMEM = {390, 288, 80, 25, 18, WA_CENTER, 1, 4, true, 0, 0};
+const textBoxConfig chBoxConf     PROGMEM = {290, 288, 106, 25, 18, WA_CENTER, 1, 4, true, 0, 0};
 
 /* WIDGETS  */ /* { left, top, fontsize, align } */
 const WidgetConfig numConf        PROGMEM = {0, 150, 70, WA_CENTER};  // hangerő állítás
@@ -61,6 +60,7 @@ const VolumeWidgetConfig volConf PROGMEM = {180, 288, 90, 25, 21, 2, 1, 8, 10, 1
 
 // left, top, width, height, image1, image2, image3, image4
 const WifiWidgetConfig wifiConf PROGMEM = {440, 288, 30, 25, "/images/wifi_1_30x25.png", "/images/wifi_2_30x25.png", "/images/wifi_3_30x25.png", "/images/wifi_4_30x25.png"};
+const BtWidgetConfig btConf     PROGMEM = {408, 288, 30, 25};
 
 //left, top, textsize, align, border, radius, fill, paddingX, paddingY, dimension
 const BitrateBoxConfig bitrateConf PROGMEM = {TFT_FRAMEWDT, 145, 20, WA_CENTER, 1, 4, true, 0, 0, 56};
@@ -68,7 +68,7 @@ const BitrateBoxConfig bitrateConf PROGMEM = {TFT_FRAMEWDT, 145, 20, WA_CENTER, 
 /* left, top, textsize, width, onebandwidth (width), onebandheight (height), bandsHspace (space), bandsVspace (vspace), numofbands (perheight), fadespeed, labelwidth, labelheight} */
 #define VU_HAS_DUAL_CONF 1
 const VU_WidgetConfig vuConf PROGMEM = {37, 258, 9, 300, 7, 6, 2, 30, 11, 22, 12};              // ALAP VU: két VU egymás alatt
-const VU_WidgetConfig vuConfBidirectional PROGMEM = {35, 265, 9, 200, 7, 6, 2, 20, 9, 22, 12}; // BOOMBOX_STYLE: két VU egymás mellett
+const VU_WidgetConfig vuConfBidirectional PROGMEM = {45, 265, 8, 180, 7, 6, 2, 20, 9, 22, 12}; // BOOMBOX_STYLE: két VU egymás mellett
 
 /* STRINGS  */
 const char numtxtFmt[]  PROGMEM = "%d";

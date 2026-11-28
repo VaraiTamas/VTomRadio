@@ -74,11 +74,19 @@ void IRAM_ATTR myEncoder::readEncoder_ISR()
 				this->lastMovementDirection = currentDirection;
 			}
 
-			//respect limits
-			if (this->encoder0Pos > (this->_maxEncoderValue))
-				this->encoder0Pos = this->_circleValues ? this->_minEncoderValue : this->_maxEncoderValue;
-			if (this->encoder0Pos < (this->_minEncoderValue))
-				this->encoder0Pos = this->_circleValues ? this->_maxEncoderValue : this->_minEncoderValue;
+			// Keep the full set of quadrature transitions at the circular boundary.
+			if (this->_circleValues) {
+				long span = this->_maxEncoderValue - this->_minEncoderValue + this->encoderSteps;
+				if (this->encoder0Pos >= this->_minEncoderValue + span)
+					this->encoder0Pos -= span;
+				else if (this->encoder0Pos < this->_minEncoderValue)
+					this->encoder0Pos += span;
+			} else {
+				if (this->encoder0Pos > this->_maxEncoderValue)
+					this->encoder0Pos = this->_maxEncoderValue;
+				if (this->encoder0Pos < this->_minEncoderValue)
+					this->encoder0Pos = this->_minEncoderValue;
+			}
 		}
 	}
 	portEXIT_CRITICAL_ISR(&(this->mux));
@@ -107,7 +115,10 @@ void myEncoder::setBoundaries(long minEncoderValue, long maxEncoderValue, bool c
 
 long myEncoder::readEncoder()
 {
-	return (this->encoder0Pos / this->encoderSteps);
+	portENTER_CRITICAL(&(this->mux));
+	long position = this->encoder0Pos / this->encoderSteps;
+	portEXIT_CRITICAL(&(this->mux));
+	return position;
 }
 
 void myEncoder::setEncoderValue(long newValue)
@@ -119,6 +130,14 @@ long myEncoder::encoderChanged()
 {
 	long _encoder0Pos = readEncoder();
 	long encoder0Diff = _encoder0Pos - this->lastReadEncoder0Pos;
+
+	if (this->_circleValues) {
+		long span = (this->_maxEncoderValue - this->_minEncoderValue) / this->encoderSteps + 1;
+		if (encoder0Diff > span / 2)
+			encoder0Diff -= span;
+		else if (encoder0Diff < -(span / 2))
+			encoder0Diff += span;
+	}
 
 	this->lastReadEncoder0Pos = _encoder0Pos;
 	if (encoder0Diff > 1)
@@ -137,17 +156,21 @@ void myEncoder::setup(void (*ISR_callback)(void))
 void myEncoder::begin()
 {
 	this->lastReadEncoder0Pos = 0;
+	this->old_AB = ((digitalRead(this->encoderBPin) ? 1 : 0) << 1) |
+	               (digitalRead(this->encoderAPin) ? 1 : 0);
 }
 
 void myEncoder::reset(long newValue_)
 {
 	newValue_ = newValue_ * this->encoderSteps;
+	portENTER_CRITICAL(&(this->mux));
 	this->encoder0Pos = newValue_;
-	this->lastReadEncoder0Pos = this->encoder0Pos;
 	if (this->encoder0Pos > this->_maxEncoderValue)
 		this->encoder0Pos = this->_circleValues ? this->_minEncoderValue : this->_maxEncoderValue;
 	if (this->encoder0Pos < this->_minEncoderValue)
 		this->encoder0Pos = this->_circleValues ? this->_maxEncoderValue : this->_minEncoderValue;
+	this->lastReadEncoder0Pos = this->encoder0Pos / this->encoderSteps;
+	portEXIT_CRITICAL(&(this->mux));
 }
 
 void myEncoder::enable()

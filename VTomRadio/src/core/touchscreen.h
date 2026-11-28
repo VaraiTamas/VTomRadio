@@ -8,9 +8,13 @@ class TouchScreen {
     void init(uint16_t w, uint16_t h);
     void loop();
     void flip();
+    void cancelGesture() { _lastStTouched = false; _lastTouchMs = 0; _ignoreUntilReleased = true; }
   private:
     uint16_t _oldTouchX, _oldTouchY, _width, _height;
     uint32_t _touchdelay;
+    uint32_t _lastTouchMs = 0;
+    bool _lastStTouched = false;
+    bool _ignoreUntilReleased = false;
     bool _checklpdelay(int m, uint32_t &tstamp);
     tsDirection_e _tsDirection(uint16_t x, uint16_t y);
     bool _istouched();

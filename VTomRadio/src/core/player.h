@@ -64,6 +64,9 @@ public:
   void setError();
   void setError(const char *e);
   bool sendCommand(playerRequestParams_t request);
+  bool sendCommandNoWait(playerRequestParams_t request);
+  bool readyForWebStation() const;
+  bool wantsPlayback() const;
   bool sendCommandFirst(playerRequestParams_t request);
   void resetQueue();
 #ifdef MQTT_ROOT_TOPIC

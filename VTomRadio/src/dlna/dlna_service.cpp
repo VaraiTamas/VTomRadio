@@ -45,9 +45,18 @@ bool dlnaInit(const String& rootObjectId, String& err) {
   DlnaIndex idx;
 
   String descUrl;
-  String controlUrl;
+  String controlUrl = dlnaGetControlUrl();
 
   uint32_t lastYield = millis();
+
+  // Már ismert control URL esetén kihagyjuk az SSDP keresést és a leírás letöltését;
+  // csak akkor derítjük fel újra a szervert, ha a gyökér lekérdezés nem sikerül.
+  if (controlUrl.length() && idx.buildContainerIndex(controlUrl, rootObjectId)) {
+    vTaskDelay(1);
+    g_dlnaReady = true;
+    return true;
+  }
+  controlUrl = "";
 
   if (!ssdp.resolve(dlnaHost, descUrl)) {
     err = "SSDP discover failed";

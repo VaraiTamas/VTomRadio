@@ -2,6 +2,7 @@
 #define config_h
 #pragma once
 #include "Arduino.h"
+#include "common.h"
 #include <SPI.h>
 #include <LittleFS.h>
 #include <EEPROM.h>
@@ -43,13 +44,13 @@
 #    define ESP_ARDUINO_3 1
 #endif
 
-#define CONFIG_VERSION 6
-
-enum inputSource_e : uint8_t;
+#define CONFIG_VERSION 10
+#define BT_ALIAS_LENGTH 32
 
 enum playMode_e : uint8_t { // DLNA mod
     PM_WEB = 0,
     PM_SDCARD = 1,
+    PM_BLUETOOTH = 2,
 };
 
 #if IR_PIN != 255
@@ -97,17 +98,15 @@ struct theme_t {
     uint16_t ch;
     uint16_t ch_bg;
     uint16_t ch_border;
-    /*----- RSSI -----*/
-    uint16_t rssi;
-    uint16_t rssi_bg;
-    uint16_t rssi_border;
     /*----- BITRATE -----*/
     uint16_t bitrate;
     /*----- PLAYLIST -----*/
     uint16_t plcurrent;
-    uint16_t plcurrentbg;
+    uint16_t plheader;
     uint16_t plcurrentfill;
-    uint16_t playlist[5];
+    uint16_t plfooter;
+    uint16_t headerline;
+    uint16_t playlist[3];
     /*----- PRESETS -----*/
     uint16_t prst_card;
     uint16_t prst_button;
@@ -118,6 +117,18 @@ struct theme_t {
     uint16_t prst_title2;
     uint16_t prst_title3;
     uint16_t prst_line;
+    /*----- BT CARDS -----*/
+    uint16_t bt_background;
+    uint16_t bt_card;
+    uint16_t bt_border;
+    uint16_t bt_focus;
+    uint16_t bt_text;
+    uint16_t bt_muted;
+    uint16_t bt_connected;
+    uint16_t bt_icon;
+    uint16_t bt_button;
+    uint16_t bt_codec_bg;
+    uint16_t bt_codec_text;
     /*---- VOLUME WIDGET -----*/
     uint16_t vol_bg;
     uint16_t vol_border;
@@ -134,6 +145,10 @@ struct theme_t {
     uint16_t wifi_low_mid;
     uint16_t wifi_mid;
     uint16_t wifi_high;
+    /*---- BT WIDGET -----*/
+    uint16_t bt_widget_bg;
+    uint16_t bt_widget_inactive;
+    uint16_t bt_widget_active;
 };
 struct config_t {
     uint16_t config_set; // must be 0
@@ -151,7 +166,6 @@ struct config_t {
     uint8_t  smartstart;
     int8_t   tzHour;
     int8_t   tzMin;
-    uint16_t timezoneOffset;
     bool     vumeter;
     bool     vuBidirectional;
     uint8_t  softapdelay;
@@ -170,12 +184,10 @@ struct config_t {
     char     weatherlon[10];
     char     weatherkey[WEATHERKEY_LENGTH];
     bool     vuPeak;
-    uint8_t  vuPeakInitMarker;
     uint16_t lastSdStation;
     bool     sdsnuffle;
     uint8_t  play_mode; // 0 WEB, 1 SD
     uint8_t  irtlp;
-    uint16_t btnpressticks;
     bool     screensaverEnabled;
     uint16_t screensaverTimeout;
     bool     screensaverBlank;
@@ -215,10 +227,14 @@ struct config_t {
     uint8_t clockFontStyle;
     bool    clockFontMono;
     bool    clockAmPmStyle;
-    bool    rssiAsText;
     int8_t  volumeCurveDb[21]; // step 1..21, dB values in range -60..0
     int8_t  wifiMinRssi;
+    uint8_t btSourceLocalDac;
+    char btAlias[BT_ALIAS_LENGTH];
+    bool    btAutoConnect;
+    bool    showSsid;
 };
+static_assert(EEPROM_START + sizeof(config_t) <= EEPROM_SIZE, "Configuration exceeds EEPROM capacity");
 #if IR_PIN != 255
 struct IRCommand {
     int  irBtnId;
@@ -228,7 +244,7 @@ struct IRCommand {
 };
 
 struct ircodes_t {
-    uint64_t irVals[20][3];
+    uint64_t irVals[IR_BUTTON_COUNT][3];
 };
 #endif
 
@@ -294,7 +310,8 @@ class Config {
     Config() {};
     // void save();
 #if IR_PIN != 255
-    void saveIR();
+    void loadIR();
+    bool saveIR(const ircodes_t& codes);
 #endif
     void    init();
     void    loadTheme();
@@ -341,7 +358,7 @@ class Config {
     bool isBooting;
 #endif
     void     initSDPlaylist();
-    void     changeMode(int newmode = -1);
+    void     changeMode(int newmode = -1, bool bluetoothTransition = false);
     bool     selectInput(inputSource_e source);
     uint16_t playlistLength();
     uint16_t lastStation() {
@@ -370,7 +387,6 @@ class Config {
     }
     char*    stationByNum(uint16_t num);
     void     setTimezone(int8_t tzh, int8_t tzm);
-    void     setTimezoneOffset(uint16_t tzo);
     uint16_t getTimezoneOffset();
     void     setBrightness(bool dosave = false);
     void     setDspOn(bool dspon, bool saveval = true);
@@ -444,7 +460,6 @@ class Config {
     void        setDefaults();
     static void doSleep();
     uint16_t    color565(uint8_t r, uint8_t g, uint8_t b);
-    void        _setupVersion();
     void        _initHW();
     bool        _isFSempty();
     void        _setDefaultTheme();

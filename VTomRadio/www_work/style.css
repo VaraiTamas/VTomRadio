@@ -622,7 +622,9 @@ input[type=range] {
 #info {
   display: flex;
   width: 100%;
-  height: 22px;
+  min-height: 22px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   justify-content: space-between;
   align-items: center;
   font-size: 14px;
@@ -1228,6 +1230,299 @@ section .reset:hover svg.fill {
 
 .dateformat-sep {
   margin: 10px 0 12px 0;
+}
+
+#group_bt .flex-row {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#group_bt .inputwrap {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+#group_bt .inputwrap input,
+#group_bt .inputwrap select {
+  width: 100%;
+}
+
+#group_bt .bt-compact-row {
+  flex-wrap: nowrap;
+  gap: 16px;
+}
+
+#group_bt .bt-compact-row .inputwrap {
+  flex: 1 1 0;
+}
+
+#group_bt button {
+  padding: 8px 14px;
+  border: 2px solid var(--accent-color);
+  border-radius: 10px;
+  background: var(--odd-bg-color);
+  color: var(--accent-color);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+#group_bt button.bt-enter {
+  box-sizing: border-box;
+  flex: 0 0 37px;
+  width: 37px;
+  height: 37px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-dark);
+  color: var(--accent-text-color);
+}
+
+#group_bt button.bt-enter:disabled {
+  opacity: 0.65;
+}
+
+.bt-enter svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#group_bt button:hover:not(:disabled) {
+  background: var(--accent-dark);
+  color: var(--accent-text-color);
+}
+
+#group_bt button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#group_bt button:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+#group_bt button.bt-discoverable,
+#group_bt button.bt-discoverable:hover:not(:disabled),
+#group_bt button.bt-toggle,
+#group_bt button.bt-toggle:hover:not(:disabled) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--main-text-color);
+  text-align: left;
+}
+
+#group_bt .bt-toggle-row {
+  align-items: center;
+  margin-top: 16px;
+}
+
+#group_bt .bt-toggle-row .bt-toggle {
+  flex: 0 0 auto;
+}
+
+#bt-autoconn-status {
+  opacity: 0.7;
+}
+
+#bt-discoverable-status {
+  opacity: 0.7;
+}
+
+.bt-device-heading {
+  margin-top: 20px;
+}
+
+.bt-device-heading strong {
+  display: inline-block;
+  padding-bottom: 4px;
+}
+
+.bt-hourglass {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 8px;
+  animation: bt-hourglass-flip 2s ease-in-out infinite;
+}
+
+.bt-hourglass.hidden {
+  display: none;
+}
+
+@keyframes bt-hourglass-flip {
+  0%, 60% { transform: rotate(0deg); }
+  100% { transform: rotate(180deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-hourglass {
+    animation: none;
+  }
+}
+
+.bt-device-actions {
+  margin-bottom: 12px;
+}
+
+#group_bt button.bt-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bt-refresh[aria-busy="true"]::after {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spinner 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-refresh[aria-busy="true"]::after {
+    animation: none;
+  }
+}
+
+.bt-scan-section {
+  border-top: 1px solid var(--section-border);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+
+.bt-device {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--odd-bg-color);
+}
+
+.bt-device.bt-device-active {
+  box-shadow: inset 0 0 0 2px var(--accent-color);
+}
+
+#group_bt .bt-device-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  padding: 8px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.bt-device-icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bt-device-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bt-device-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.bt-device-codec {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #666;
+  color: #fff;
+  font-size: 0.75em;
+}
+
+.bt-device-rate {
+  font-size: 0.85em;
+  opacity: 0.65;
+}
+
+.bt-device-status {
+  display: block;
+  font-size: 0.85em;
+}
+
+.bt-device-status > span {
+  opacity: 0.65;
+}
+
+.bt-device-status > .bt-device-connected {
+  color: #4fc47a;
+  opacity: 1;
+}
+
+#group_bt .bt-device-details {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--section-border);
+  color: inherit;
+}
+
+#group_bt .bt-device-details svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+#bt-device-dialog {
+  max-width: min(90vw, 400px);
+  border: 1px solid var(--section-border);
+  border-radius: 16px;
+  background: var(--main-bg-color);
+  color: inherit;
+}
+
+#bt-device-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+#bt-feedback:empty {
+  display: none;
+}
+
+#bt-feedback {
+  overflow-wrap: anywhere;
+}
+
+.bt-back {
+  align-self: center;
+  margin: 16px 0;
+  text-decoration: none;
 }
 
 .cbwtitle {

@@ -5,6 +5,9 @@
 #include "config.h"
 #include "network.h"
 #include "player.h"
+#ifdef USE_BLUETOOTH
+#include "bluetooth.h"
+#endif
 #include <Arduino.h>
 #include <time.h>
 
@@ -125,6 +128,12 @@ void clock_tts_setup() {
 }
 
 void clock_tts_force(const char* text, const char* lang) {
+#ifdef USE_BLUETOOTH
+    if (config.getMode() == PM_BLUETOOTH || bluetooth.roleTransitionBusy()) {
+        log_w("##[TTS]# speech unavailable during Bluetooth input");
+        return;
+    }
+#endif
     if (player.connecttospeech(text, lang ? lang : clock_tts_language)) {
         clock_lastTTSMillis = millis();
         clock_tts_started_at = clock_lastTTSMillis;
@@ -164,6 +173,17 @@ void clock_tts_loop() {
     // --- BOOT GUARD 2: Az első 6 másodpercben letiltjuk a TTS-t --- (Automatikus lejátszás indítása hiba #11)
     if (millis() < 6000) { return; }
     if (config.getMode() == PM_SDCARD) { return; }
+#ifdef USE_BLUETOOTH
+    if (config.getMode() == PM_BLUETOOTH || bluetooth.roleTransitionBusy()) {
+        if (clock_tts_fading_down || clock_tts_fading_up) {
+            if (clock_tts_fade_volume >= 0) player.setVolume(clock_tts_prev_volume);
+            clock_tts_fading_down = false;
+            clock_tts_fading_up = false;
+            clock_tts_fade_volume = -1;
+        }
+        return;
+    }
+#endif
     unsigned long nowMillis = millis();
     tm            localTm = clock_tts_get_display_time_snapshot();
     struct tm*    tm_struct = &localTm;
