@@ -106,6 +106,7 @@ const char const_MenuSourceSub[] PROGMEM = "vstup";
 const char const_MenuBluetooth[] PROGMEM = "Bluetooth";
 const char const_MenuBluetoothSub[] PROGMEM = "bezdrátově";
 const char const_BtConnect[] PROGMEM = "připojit";
+const char const_BtVolume[] PROGMEM = "BT hlasitost:";
 const char const_BtConnected[] PROGMEM = "Připojeno";
 const char const_BtNoDevices[] PROGMEM = "Žádná spárovaná zařízení";
 const char const_BtBusy[] PROGMEM = "Čekejte";

@@ -19,8 +19,13 @@
   #include "../../locale/namedays/namedays_CZ.h"    
 #elif NAMEDAYS_FILE == SK
   #include "../../locale/namedays/namedays_SK.h"
+#elif NAMEDAYS_FILE == EN
+  #include "../../locale/namedays/namedays_EN.h"
+#elif NAMEDAYS_FILE == MK
+  #include "../../locale/namedays/namedays_MK.h"
 #else
-  #error "Unsupported NAMEDAYS_FILE"
+  // Fall back to English names when the configured locale is missing or not supported.
+  #include "../../locale/namedays/namedays_EN.h"
 #endif
 
 // --- Rotációs változók ---

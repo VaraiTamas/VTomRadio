@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VTom Radio - Bluetooth</title>
   <link rel="stylesheet" href="theme.css" type="text/css">
-  <link rel="stylesheet" href="style.css?bt=4" type="text/css">
+  <link rel="stylesheet" href="style.css?bt=5" type="text/css">
   <script src="variables.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?bt=6"></script>
 </head>
 <body>
   <main id="content">
@@ -91,6 +91,18 @@
           <div id="bt-discovered"></div>
           <p id="bt-discovered-empty">No new Bluetooth devices found.</p>
         </div>
+        <div class="row-title"><span>Bluetooth volume compensation</span></div>
+        <div class="flex-row">
+          <div class="inputwrap">
+            <label for="bt-trim" class="inputtitle keepcase">BT output offset (-20 to +6 dB): <output id="bt-trim-value" for="bt-trim">0 dB</output></label>
+            <input id="bt-trim" type="range" min="-20" max="6" step="1" value="0" aria-describedby="bt-trim-help" disabled>
+          </div>
+        </div>
+        <p id="bt-trim-help">Changes apply while dragging and are saved automatically. Only changes Bluetooth output, not the local DAC or main volume setting. Positive values can cause clipping. Main volume 0 remains silent.</p>
+        <div class="flex-row">
+          <button type="button" id="bt-trim-reset" disabled>Reset to 0 dB</button>
+        </div>
+        <p id="bt-trim-feedback" role="status" aria-live="polite"></p>
       </div>
       <dialog id="bt-device-dialog" aria-labelledby="bt-dialog-name">
         <h3 id="bt-dialog-name"></h3>

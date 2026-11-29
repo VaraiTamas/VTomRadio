@@ -44,7 +44,7 @@
 #    define ESP_ARDUINO_3 1
 #endif
 
-#define CONFIG_VERSION 10
+#define CONFIG_VERSION 11
 #define BT_ALIAS_LENGTH 32
 
 enum playMode_e : uint8_t { // DLNA mod
@@ -233,6 +233,7 @@ struct config_t {
     char btAlias[BT_ALIAS_LENGTH];
     bool    btAutoConnect;
     bool    showSsid;
+    int8_t  btSourceTrimDb;
 };
 static_assert(EEPROM_START + sizeof(config_t) <= EEPROM_SIZE, "Configuration exceeds EEPROM capacity");
 #if IR_PIN != 255
@@ -314,6 +315,7 @@ class Config {
     bool saveIR(const ircodes_t& codes);
 #endif
     void    init();
+    bool    setBtSourceTrimDb(int8_t db);
     void    loadTheme();
     bool    loadThemeFromFile(const char* path = THEME_PATH);
     bool    saveThemeToFile();

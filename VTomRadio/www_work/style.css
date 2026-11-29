@@ -1248,6 +1248,15 @@ section .reset:hover svg.fill {
   width: 100%;
 }
 
+#bt-trim:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+#bt-trim:disabled {
+  opacity: 0.45;
+}
+
 #group_bt .bt-compact-row {
   flex-wrap: nowrap;
   gap: 16px;

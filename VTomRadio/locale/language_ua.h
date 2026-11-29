@@ -105,6 +105,7 @@ const char const_MenuSourceSub[] PROGMEM = "вхід";
 const char const_MenuBluetooth[] PROGMEM = "Bluetooth";
 const char const_MenuBluetoothSub[] PROGMEM = "бездротово";
 const char const_BtConnect[] PROGMEM = "підключити";
+const char const_BtVolume[] PROGMEM = "Гучність BT:";
 const char const_BtConnected[] PROGMEM = "Підключено";
 const char const_BtNoDevices[] PROGMEM = "Немає сполучених пристроїв";
 const char const_BtBusy[] PROGMEM = "Зачекайте";

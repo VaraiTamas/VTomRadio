@@ -1669,7 +1669,7 @@ void NetServer::btSourceStateToWs(uint8_t clientId, const char* role,
            "\"pending\":%s,\"playing\":%s,\"routePending\":%s,\"rolePending\":%s,\"inputActive\":%s,"
            "\"ready\":%s,"
            "\"btEnabled\":%d,\"autoConnect\":%d,\"route\":%u,\"address\":\"%s\",\"name\":\"%s\","
-           "\"codec\":\"%s\",\"sampleRate\":%lu,\"battery\":%d,"
+           "\"trimDb\":%d,\"codec\":\"%s\",\"sampleRate\":%lu,\"battery\":%d,"
            "\"batteryAddress\":\"%s\"}}",
            role ? role : "unknown", static_cast<unsigned>(a2dpState),
            scanning ? "true" : "false",
@@ -1679,8 +1679,20 @@ void NetServer::btSourceStateToWs(uint8_t clientId, const char* role,
            config.getMode() == PM_BLUETOOTH ? "true" : "false",
            ready ? "true" : "false", btEnabled, autoConnect,
            static_cast<unsigned>(bluetooth.sourceOutputMode()),
-           address ? address : "", escapedName, escapedCodec, sampleRate,
+           address ? address : "", escapedName, static_cast<int>(config.store.btSourceTrimDb),
+           escapedCodec, sampleRate,
            battery, batteryAddress ? batteryAddress : "");
+  sendWsPayload(clientId, payload);
+}
+
+void NetServer::btSourceTrimToWs(uint8_t clientId, const char* message, bool error) {
+  char escapedMessage[192];
+  char payload[272];
+  copyJsonEscaped(message, escapedMessage, sizeof(escapedMessage));
+  snprintf(payload, sizeof(payload),
+           "{\"bttrim\":{\"db\":%d,\"error\":%s,\"message\":\"%s\"}}",
+           static_cast<int>(config.store.btSourceTrimDb),
+           error ? "true" : "false", escapedMessage);
   sendWsPayload(clientId, payload);
 }
 

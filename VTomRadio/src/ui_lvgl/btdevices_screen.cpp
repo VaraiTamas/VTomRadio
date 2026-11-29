@@ -14,7 +14,7 @@
 namespace btdevices_ui {
 namespace {
 constexpr int modeCount = BT_SOURCE_OUTPUT_LOCAL_ONLY + 1;
-static_assert(modeCount == navigation::addFocus);
+static_assert(modeCount == navigation::modeCount);
 constexpr int addSize = 24;
 constexpr int maxDevices = BT_INPUT_PAIRED_MAX_DEVICES;
 constexpr int margin = 18;
@@ -43,6 +43,15 @@ lv_obj_t* track = nullptr;
 lv_obj_t* thumb = nullptr;
 lv_obj_t* addButton = nullptr;
 lv_obj_t* addLabel = nullptr;
+lv_obj_t* volumeTrack = nullptr;
+lv_obj_t* volumeKnob = nullptr;
+lv_obj_t* volumeLabel = nullptr;
+lv_obj_t* volumeValue = nullptr;
+navigation::VolumeEdit volumeEdit;
+int8_t shownVolumeDb = 0;
+bool volumeFailed = false;
+String navigationFooter;
+String volumeFooter;
 
 btDisplayDevice_t devices[maxDevices];
 int deviceCount = 0;
@@ -74,10 +83,12 @@ int dialogX = 0, dialogY = 0, dialogWidth = 0, dialogHeight = 0, dialogButtonHei
 int rowHeight = 0, modeHeight = 0, rowWidth = 0, modeWidth = 0;
 int cardTextTop = 0;
 int modeTop = 0, listTop = 0, visibleRows = 1, headerBottom = 0;
+int volumeTop = 0, volumeHeight = 0, volumeLeft = 0, volumeWidth = 0;
 int16_t pressX = 0, pressY = 0, dragY = 0;
 bool dragged = false;
 bool pressInDialog = false;
 bool pressInScan = false;
+bool pressInVolume = false;
 bool diagnosticOpen = false;
 bool diagnosticFirstTick = false;
 
@@ -102,7 +113,6 @@ void logDisplayDiagnostics(const char* stage) {
 void closeDialog();
 void updateDialog();
 
-int firstFocus() { return sinkRole ? navigation::addFocus : 0; }
 int focusCount() { return navigation::focusCount(deviceCount); }
 // The speaker list is only usable while the radio acts as a Bluetooth source with output enabled.
 bool devicesEnabled() { return sinkRole || outputMode != BT_SOURCE_OUTPUT_LOCAL_ONLY; }
@@ -141,11 +151,10 @@ void paintDeviceIcon(int row, uint16_t profile, lv_color_t color) {
 }
 
 void keepFocusValid() {
-    if (firstFocus() >= focusCount()) {
-        focus = -1;
-        return;
-    }
-    focus = constrain(focus, firstFocus(), focusCount() - 1);
+    focus = constrain(focus, navigation::addFocus, focusCount() - 1);
+    if (sinkRole && focus > navigation::addFocus && focus < navigation::deviceFocusStart)
+        focus = navigation::addFocus;
+    if (focus != navigation::volumeFocus || sinkRole) volumeEdit.active = false;
 }
 
 void keepFocusVisible() {
@@ -166,6 +175,8 @@ void refreshView(bool followFocus = false) {
     shownCodec = currentCodec();
     shownSampleRate = currentSampleRate();
     shownTheme = config.theme;
+    if (shownVolumeDb != config.store.btSourceTrimDb) volumeFailed = false;
+    shownVolumeDb = config.store.btSourceTrimDb;
     frame.refreshTheme();
     lv_obj_set_style_bg_color(frame.view(), lvgl_ui::color(config.theme.bt_background), 0);
     lv_obj_set_style_bg_opa(frame.view(), LV_OPA_COVER, 0);
@@ -195,9 +206,29 @@ void refreshView(bool followFocus = false) {
         lv_obj_set_style_opa(modeBoxes[i], sinkRole ? LV_OPA_40 : LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(modeBoxes[i], active ? fill : idleCard, 0);
         lv_obj_set_style_border_color(modeBoxes[i], focusColor, 0);
-        lv_obj_set_style_border_opa(modeBoxes[i], i == focus ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_opa(modeBoxes[i], navigation::modeFocus(i) == focus ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_color(modeLabels[i], active ? accent : idleText, 0);
     }
+
+    const bool volumeFocused = focus == navigation::volumeFocus;
+    lv_bar_set_value(volumeTrack, navigation::volumeFillLength(shownVolumeDb, volumeWidth, volumeHeight), LV_ANIM_OFF);
+    lv_obj_set_pos(volumeKnob, volumeLeft + 2 +
+        navigation::volumeKnobOffset(shownVolumeDb, volumeWidth, volumeHeight), volumeTop + 2);
+    lv_label_set_text_fmt(volumeValue, "%+d dB", static_cast<int>(shownVolumeDb));
+    lv_obj_set_style_opa(volumeTrack, sinkRole ? LV_OPA_40 : LV_OPA_COVER, 0);
+    lv_obj_set_style_opa(volumeKnob, sinkRole ? LV_OPA_40 : LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(volumeTrack, cardColor, LV_PART_MAIN);
+    lv_obj_set_style_border_color(volumeTrack, volumeFocused ? focusColor : borderColor, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(volumeTrack, lvgl_ui::color(config.theme.bt_button), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(volumeKnob, volumeEdit.active
+        ? lvgl_ui::color(config.theme.bt_connected) : iconColor, 0);
+    lv_obj_set_style_bg_opa(volumeKnob, volumeEdit.active ? LV_OPA_COVER : LV_OPA_60, 0);
+    for (lv_obj_t* text : {volumeLabel, volumeValue}) {
+        lv_obj_set_style_text_color(text, volumeFocused ? focusColor : cardText, 0);
+        lv_obj_set_style_opa(text, sinkRole ? LV_OPA_40 : LV_OPA_COVER, 0);
+    }
+    lv_label_set_text(frame.footer(), volumeFailed ? LANG::const_BtOperationFailed :
+        volumeEdit.active ? volumeFooter.c_str() : navigationFooter.c_str());
 
     for (int i = 0; i < maxDevices; ++i) {
         const int index = firstRow + i;
@@ -296,6 +327,12 @@ void setOutputMode(uint8_t mode) {
     bluetooth.publishSourceUiSnapshot(0);
 }
 
+void setVolumeDb(int db) {
+    if (sinkRole || db == config.store.btSourceTrimDb) return;
+    volumeFailed = !bluetooth.setSourceVolumeTrimDb(static_cast<int8_t>(db));
+    refreshView();
+}
+
 void toggleDevice(int index) {
     if (sinkRole || busy || outputMode == BT_SOURCE_OUTPUT_LOCAL_ONLY || index < 0 || index >= deviceCount) return;
     const btDisplayDevice_t& device = devices[index];
@@ -320,14 +357,19 @@ void openDetails(int index) {
 
 void activateFocus() {
     if (focus < 0) return;
-    if (focus < modeCount) {
-        setOutputMode(focus);
+    volumeFailed = false;
+    volumeEdit.activate(focus, sinkRole);
+    const int mode = navigation::focusedMode(focus);
+    if (mode >= 0) {
+        setOutputMode(mode);
     } else if (focus == navigation::addFocus) {
         bt_scan_ui::show();
-    } else if ((focus - navigation::deviceFocusStart) % 2 == 1) {
-        openDetails(navigation::focusedDevice(focus));
-    } else {
-        toggleDevice(navigation::focusedDevice(focus));
+    } else if (focus >= navigation::deviceFocusStart) {
+        if ((focus - navigation::deviceFocusStart) % 2 == 1) {
+            openDetails(navigation::focusedDevice(focus));
+        } else {
+            toggleDevice(navigation::focusedDevice(focus));
+        }
     }
     refreshView(true);
 }
@@ -343,7 +385,12 @@ void moveFocus(int delta) {
         return;
     }
     if (delta == 0) return;
-    focus = navigation::nextFocus(focus, delta, firstFocus(), focusCount());
+    if (volumeEdit.active && !sinkRole) {
+        setVolumeDb(volumeEdit.valueAfterMove(config.store.btSourceTrimDb, delta));
+        return;
+    }
+    focus = navigation::nextControlFocus(focus, delta, deviceCount, sinkRole);
+    volumeFailed = false;
     refreshView(true);
 }
 
@@ -365,19 +412,19 @@ int deviceAt(int x, int y) {
 }
 
 void tap(int x, int y) {
-    if (y < headerBottom) {
-        if (x >= dsp.width() - 12 - addSize && x < dsp.width() - 12 &&
-            y >= (headerBottom - addSize) / 2 && y < (headerBottom + addSize) / 2) {
-            focus = navigation::addFocus;
-            activateFocus();
-            return;
-        }
+    const auto header = navigation::headerTarget(x, y, dsp.width(), headerBottom);
+    if (header == navigation::HeaderTarget::Add) {
+        focus = navigation::addFocus;
+        activateFocus();
+        return;
+    }
+    if (header == navigation::HeaderTarget::Back) {
         display.putRequest(NEWMODE, MENU);
         return;
     }
     const int mode = modeAt(x, y);
     if (mode >= 0 && !sinkRole) {
-        focus = mode;
+        focus = navigation::modeFocus(mode);
         activateFocus();
         return;
     }
@@ -480,6 +527,16 @@ void drag(int y) {
     refreshView();
 }
 
+bool volumeAt(int x, int y) {
+    return x >= volumeLeft && x < volumeLeft + volumeWidth &&
+        y >= volumeTop - 3 && y < volumeTop + volumeHeight + 3;
+}
+
+void dragVolume(int x) {
+    if (volumeFailed) return;
+    setVolumeDb(navigation::volumeDbAtPosition(x - volumeLeft, volumeWidth, volumeHeight));
+}
+
 void screenEvent(lv_event_t* event) {
     const lv_event_code_t code = lv_event_get_code(event);
     if (code == LV_EVENT_PRESSED) pressInScan = bt_scan_ui::active();
@@ -503,9 +560,25 @@ void screenEvent(lv_event_t* event) {
         pressY = dragY = point.y;
         dragged = false;
         pressInDialog = dialogOpen;
+        pressInVolume = !dialogOpen && !sinkRole && volumeAt(point.x, point.y);
+        if (pressInVolume) {
+            focus = navigation::volumeFocus;
+            volumeEdit.active = true;
+            volumeFailed = false;
+            refreshView();
+            dragVolume(point.x);
+        }
     } else if (code == LV_EVENT_PRESSING) {
+        if (pressInVolume) {
+            if (!sinkRole) dragVolume(point.x);
+            return;
+        }
         if (abs(point.y - pressY) > dragThreshold) dragged = true;
         if (dragged && !pressInDialog && !dialogOpen && pressY >= listTop) drag(point.y);
+    } else if (code == LV_EVENT_RELEASED && pressInVolume) {
+        pressInVolume = false;
+        volumeEdit.active = false;
+        refreshView();
     } else if (code == LV_EVENT_RELEASED && !dragged) {
         if (pressInDialog) {
             if (dialogOpen) dialogTap(pressX, pressY);
@@ -557,6 +630,9 @@ bool initialize() {
     const int w = dsp.width(), h = dsp.height();
     const lv_font_t* large = lvgl_ui::largeFont();
     const lv_font_t* small = lvgl_ui::smallFont();
+    navigationFooter = lv_label_get_text(frame.footer());
+    volumeFooter = String(LANG::const_PlRotate) + ": " + LANG::const_DlgVolume +
+        "  \xC2\xB7  " + LANG::const_PlPress + ": " + LANG::const_PlBack;
     modeHeight = lvgl_ui::listRowHeight(7);
     rowHeight = max(2 * modeHeight - 10,
         int(lv_font_get_line_height(large) + lv_font_get_line_height(small)) + 4) + cardGap;
@@ -566,7 +642,9 @@ bool initialize() {
     modeWidth = (rowWidth - (modeCount - 1) * modeGap) / modeCount;
     headerBottom = h / 8;
     modeTop = headerBottom + 4;
-    listTop = modeTop + modeHeight + 8;
+    volumeHeight = (modeHeight - 2) * 3 / 4;
+    volumeTop = modeTop + modeHeight + 6;
+    listTop = volumeTop + volumeHeight + 8;
     lv_obj_update_layout(frame.footer());
     const int footerTop = h - 4 - lv_obj_get_height(frame.footer());
     visibleRows = constrain((footerTop - 4 - listTop) / rowHeight, 1, maxDevices);
@@ -589,6 +667,38 @@ bool initialize() {
         lv_label_set_text(modeLabels[i], modeNames[i]);
         lv_obj_align(modeLabels[i], LV_ALIGN_CENTER, 0, 0);
     }
+    volumeLabel = label(frame.view(), small, LV_SIZE_CONTENT);
+    volumeValue = label(frame.view(), small, 3 * lv_font_get_line_height(small) + 8);
+    volumeTrack = lv_bar_create(frame.view());
+    volumeKnob = plain(frame.view());
+    if (!volumeLabel || !volumeValue || !volumeTrack || !volumeKnob) return fail();
+    lv_label_set_text(volumeLabel, LANG::const_BtVolume);
+    lv_obj_update_layout(volumeLabel);
+    const int volumeTextY = volumeTop + (volumeHeight - lv_font_get_line_height(small)) / 2;
+    lv_obj_set_pos(volumeLabel, margin, volumeTextY);
+    volumeLeft = margin + lv_obj_get_width(volumeLabel) + 8;
+    volumeWidth = margin + rowWidth - volumeLeft - lv_obj_get_width(volumeValue) - 8;
+    if (volumeWidth <= volumeHeight) {
+        Serial.println("[LVGL] Bluetooth volume slider does not fit the display");
+        return fail();
+    }
+    lv_obj_set_pos(volumeValue, volumeLeft + volumeWidth + 8, volumeTextY);
+    lv_obj_set_style_text_align(volumeValue, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_remove_style_all(volumeTrack);
+    lv_obj_set_clickable(volumeTrack, false);
+    lv_obj_set_scrollable(volumeTrack, false);
+    lv_obj_set_pos(volumeTrack, volumeLeft, volumeTop);
+    lv_obj_set_size(volumeTrack, volumeWidth, volumeHeight);
+    lv_bar_set_range(volumeTrack, 0, volumeWidth - 4);
+    for (lv_style_selector_t part : {LV_PART_MAIN, LV_PART_INDICATOR}) {
+        lv_obj_set_style_radius(volumeTrack, LV_RADIUS_CIRCLE, part);
+        lv_obj_set_style_bg_opa(volumeTrack, LV_OPA_COVER, part);
+    }
+    // The bar range is in inner-track pixels, so the fill end follows the knob.
+    lv_obj_set_style_border_width(volumeTrack, 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(volumeTrack, 2, LV_PART_MAIN);
+    lv_obj_set_size(volumeKnob, volumeHeight - 4, volumeHeight - 4);
+    lv_obj_set_style_radius(volumeKnob, LV_RADIUS_CIRCLE, 0);
     for (int i = 0; i < maxDevices; ++i) {
         rows[i] = card(frame.view(), margin, listTop + i * rowHeight + 1, rowWidth, rowHeight - cardGap);
         if (!rows[i]) return fail();
@@ -677,6 +787,8 @@ bool initialize() {
 }
 
 void hideDialogs() {
+    volumeEdit.active = false;
+    pressInVolume = false;
     closeDialog();
     if (bt_scan_ui::active()) bt_scan_ui::close();
     if (diagnosticOpen) {
@@ -695,7 +807,8 @@ bool show() {
     logDisplayDiagnostics("after-init");
     bluetooth.requestDisplayUiRefresh();
     sinkRole = bluetooth.moduleRole() == BT_ROLE_SINK;
-    focus = sinkRole ? navigation::addFocus : bluetooth.sourceOutputMode();
+    focus = sinkRole ? navigation::addFocus : navigation::modeFocus(bluetooth.sourceOutputMode());
+    volumeFailed = false;
     firstRow = 0;
     dragged = false;
     lastPollMs = millis();
@@ -717,6 +830,7 @@ void tick() {
     if (now - lastPollMs < pollMs) return;
     lastPollMs = now;
     if (bluetooth.displayFingerprint() != fingerprint ||
+        shownVolumeDb != config.store.btSourceTrimDb ||
         shownCodec != currentCodec() || shownSampleRate != currentSampleRate() ||
         memcmp(&shownTheme, &config.theme, sizeof(shownTheme)) != 0) refreshView();
     bt_scan_ui::update();
@@ -741,7 +855,10 @@ void back() {
     if (!isShown()) return;
     if (bt_scan_ui::active()) bt_scan_ui::close();
     else if (dialogOpen) closeDialog();
-    else display.putRequest(NEWMODE, MENU);
+    else if (volumeEdit.active) {
+        volumeEdit.active = false;
+        refreshView();
+    } else display.putRequest(NEWMODE, MENU);
 }
 }
 #endif

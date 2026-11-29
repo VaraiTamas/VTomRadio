@@ -195,6 +195,7 @@ class NetServer {
 #ifdef USE_BLUETOOTH
     void btSourceStateToWs(uint8_t clientId, const char* role, uint8_t a2dpState,
                            bool scanning, bool connectPending, const char* address, const char* name);
+    void btSourceTrimToWs(uint8_t clientId, const char* message, bool error = false);
     void btInputStateToWs(uint8_t clientId, const char* role, uint8_t a2dpState,
                           const char* desiredAlias, const char* moduleName, bool aliasPending,
                           bool aliasSynchronized, bool controlPending, int8_t discoverable,

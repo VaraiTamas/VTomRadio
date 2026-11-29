@@ -128,6 +128,9 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a> 
 
+## v0.3.1
+- Bluetooth kapcsolat saját hangerő kompenzációs beállítást kapott. Ez a funkció elérhető a Bluetooth menüben és a WEB UI -on is.
+- Névnapokhoz hozzáadva EN angol és MK macedón nyelvek támogatása. (by Stefan Kostovski)
 ## v0.3.0   
 - Új Bluetooth támogatás FSC-BT1058 modullal (by Simon Zsolt)
 - Új Bluetooth szerkesztő a képernyőn és a WEB UI -on (bt.html).

@@ -104,6 +104,7 @@ const char const_MenuSourceSub[] PROGMEM = "Eingang";
 const char const_MenuBluetooth[] PROGMEM = "Bluetooth";
 const char const_MenuBluetoothSub[] PROGMEM = "drahtlos";
 const char const_BtConnect[] PROGMEM = "verbinden";
+const char const_BtVolume[] PROGMEM = "BT-Lautstärke:";
 const char const_BtConnected[] PROGMEM = "Verbunden";
 const char const_BtNoDevices[] PROGMEM = "Keine gekoppelten Geräte";
 const char const_BtBusy[] PROGMEM = "Bitte warten";

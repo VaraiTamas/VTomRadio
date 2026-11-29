@@ -9,6 +9,7 @@
 #include "timekeeper.h"
 #include "rtcsupport.h"
 #include "i2c_bus_config.h"
+#include "bt_pcm_gain.h"
 #ifdef USE_BLUETOOTH
 #include "bluetooth.h"
 #endif
@@ -218,7 +219,21 @@ void Config::init() {
     }
 #endif
     bootInfo();
+    // Version 11 only appends the BT trim; preserve every version 10 setting.
+    if (store.config_set == 0 && store.version == 10) {
+        store.btSourceTrimDb = 0;
+        store.version = CONFIG_VERSION;
+        EEPROM.put(EEPROM_START, store);
+        if (!EEPROM.commit()) {
+            log_e("Failed to persist Bluetooth volume configuration migration");
+        }
+    }
     if (store.config_set != 0 || store.version != CONFIG_VERSION) { setDefaults(); }
+    if (!btpcm::validTrimDb(store.btSourceTrimDb)) {
+        log_w("Invalid Bluetooth volume compensation: %d dB; restoring 0 dB",
+              static_cast<int>(store.btSourceTrimDb));
+        if (!setBtSourceTrimDb(0)) store.btSourceTrimDb = 0;
+    }
     if (store.clockFontStyle > CLOCKFONT_STYLE_ANDROIDCLOCK) { saveValue(&store.clockFontStyle, static_cast<uint8_t>(CLOCKFONT_STYLE)); }
     if (store.clockFontStyle != CLOCKFONT_STYLE_DIGI7 && store.clockFontMono) { saveValue(&store.clockFontMono, false); }
     if (store.dateFormat > 4) { saveValue(&store.dateFormat, static_cast<uint8_t>(0)); }
@@ -1724,8 +1739,26 @@ void Config::setDefaults() {
     store.btSourceLocalDac = 1;
     store.btAutoConnect = true;
     store.showSsid = true;
+    store.btSourceTrimDb = 0;
     memset(store.btAlias, 0, sizeof(store.btAlias));
     eepromWrite(EEPROM_START, store);
+}
+
+bool Config::setBtSourceTrimDb(int8_t db) {
+    if (!btpcm::validTrimDb(db)) {
+        log_w("Invalid Bluetooth volume compensation: %d dB", static_cast<int>(db));
+        return false;
+    }
+    if (store.btSourceTrimDb == db) return true;
+    const size_t address = getAddr(&store.btSourceTrimDb);
+    EEPROM.put(address, db);
+    if (!EEPROM.commit()) {
+        EEPROM.put(address, store.btSourceTrimDb);
+        log_e("Failed to save Bluetooth volume compensation");
+        return false;
+    }
+    store.btSourceTrimDb = db;
+    return true;
 }
 
 void Config::setTimezone(int8_t tzh, int8_t tzm) {

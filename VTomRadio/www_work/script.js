@@ -111,9 +111,16 @@ function onClose(event) {
     btCurrentAlias = null;
     btAliasRequested = null;
     btAutoConnectRequested = null;
+    if (btTrimRequested !== null)
+      getId('bt-trim-feedback').textContent = 'Connection lost; compensation save was not confirmed.';
+    btCurrentTrim = null;
+    btTrimRequested = null;
+    btTrimDirty = false;
     btPairedSnapshot = null;
     wsQueue = wsQueue.filter(message => !message.startsWith('btalias=') &&
+      !message.startsWith('bttrim=') &&
       message !== 'btinputrefresh=1');
+    updateBluetoothTrimControls();
     updateBluetoothAliasButton();
     updateBluetoothDiscoverability();
     updateBluetoothRefreshButtons();
@@ -166,6 +173,45 @@ let btRouteRequested = null;
 let btRoutePending = false;
 let btRouteSettling = false;
 let btAutoConnectRequested = null;
+let btCurrentTrim = null;
+let btTrimDirty = false;
+let btTrimRequested = null;
+
+function updateBluetoothTrimControls() {
+  const slider = getId('bt-trim');
+  const db = Number(slider.value);
+  const available = btRefreshConnected && btCurrentTrim !== null &&
+    btCurrentRole === '1' && !btRolePending && !btRoleApplying;
+  slider.disabled = !available;
+  getId('bt-trim-value').textContent = (db > 0 ? '+' : '') + db + ' dB';
+  fillSlider(slider);
+  getId('bt-trim-reset').disabled = !available || db === 0;
+}
+
+function sendBluetoothTrim() {
+  const slider = getId('bt-trim');
+  if (slider.disabled || btTrimRequested !== null || !btTrimDirty) return;
+  const db = Number(slider.value);
+  if (!Number.isInteger(db) || db < -20 || db > 6) {
+    getId('bt-trim-feedback').textContent = 'Invalid compensation: use whole dB from -20 to +6.';
+    return;
+  }
+  btTrimRequested = db;
+  getId('bt-trim-feedback').textContent = 'Saving compensation...';
+  wsSend('bttrim=' + db);
+}
+
+function acceptBluetoothTrim(db, error = false) {
+  if (error) btTrimRequested = null;
+  if (Number.isInteger(db) && db >= -20 && db <= 6) {
+    btCurrentTrim = db;
+    if (btTrimRequested === db) btTrimRequested = null;
+    const slider = getId('bt-trim');
+    if (error || (!btTrimDirty && btTrimRequested === null)) slider.value = String(db);
+    btTrimDirty = btTrimRequested !== null || Number(slider.value) !== btCurrentTrim;
+  }
+  updateBluetoothTrimControls();
+}
 
 function updateBluetoothRoleButton() {
   getId('bt-role').disabled = btRoleApplying || btRolePending;
@@ -377,6 +423,12 @@ function renderBluetoothDevices() {
 function bluetoothMessage(data) {
   const section = getId('group_bt');
   if (!section) return false;
+  if (data.bttrim) {
+    getId('bt-trim-feedback').textContent = data.bttrim.message || '';
+    acceptBluetoothTrim(data.bttrim.db, !!data.bttrim.error);
+    if (!data.bttrim.error) sendBluetoothTrim();
+    return true;
+  }
   const state = data.btinput || data.btoutput;
   if (state) {
     if (state.role === 'sink/input' || state.role === 'source/output') {
@@ -421,6 +473,7 @@ function bluetoothMessage(data) {
     }
     if (data.btoutput) {
       btOutputState = state;
+      acceptBluetoothTrim(state.trimDb, !!state.error);
       btScanning = !!state.scanning;
       if (btAutoConnectRequested !== null &&
           Number.isInteger(state.autoConnect) &&
@@ -447,6 +500,8 @@ function bluetoothMessage(data) {
       updateBluetoothRouteButton();
     }
     updateBluetoothDiscoverability();
+    updateBluetoothTrimControls();
+    if (!state.error) sendBluetoothTrim();
     renderBluetoothDevices();
     return true;
   }
@@ -503,6 +558,22 @@ function updateBluetoothDiscoverability() {
   getId('bt-discoverable-status').textContent = known ? '' : '(unknown)';
 }
 function initBluetoothSettings() {
+  updateBluetoothTrimControls();
+  getId('bt-trim').addEventListener('input', () => {
+    if (getId('bt-trim').disabled) return;
+    // Keep the latest position while a save is in flight, including a return
+    // to the previously confirmed value. Send it as soon as that save finishes.
+    btTrimDirty = btTrimRequested !== null || Number(getId('bt-trim').value) !== btCurrentTrim;
+    updateBluetoothTrimControls();
+    sendBluetoothTrim();
+  });
+  getId('bt-trim-reset').addEventListener('click', () => {
+    if (getId('bt-trim-reset').disabled) return;
+    getId('bt-trim').value = '0';
+    btTrimDirty = btTrimRequested !== null || btCurrentTrim !== 0;
+    updateBluetoothTrimControls();
+    sendBluetoothTrim();
+  });
   updateBluetoothRoleButton();
   updateBluetoothRouteButton();
   updateBluetoothAliasButton();
@@ -525,6 +596,7 @@ function initBluetoothSettings() {
   getId('bt-role-apply').addEventListener('click', () => {
     if (getId('bt-role-apply').disabled) return;
     btRoleApplying = true;
+    updateBluetoothTrimControls();
     getId('bt-feedback').textContent = '';
     updateBluetoothRoleButton();
     wsSend('btrole=' + getId('bt-role').value);

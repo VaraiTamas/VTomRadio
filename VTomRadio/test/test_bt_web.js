@@ -11,6 +11,7 @@ class Element {
     this.textContent = '';
     this.disabled = false;
     this.dataset = {};
+    this.style = {};
     this.classList = {
       classes: new Set(['hidden']),
       toggle(name, force) {
@@ -40,8 +41,12 @@ const ids = [
   'bt-input-refresh',
   'bt-route-apply', 'bt-scan', 'bt-scan-stop'
   , 'bt-autoconn', 'bt-autoconn-status', 'bt-devices-busy'
+  , 'bt-trim', 'bt-trim-value', 'bt-trim-reset', 'bt-trim-feedback'
 ];
 const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
+elements['bt-trim'].value = '0';
+elements['bt-trim'].min = '-20';
+elements['bt-trim'].max = '6';
 elements['bt-discoverable'].disabled = true;
 const document = {
   activeElement: null,
@@ -64,6 +69,7 @@ function reconnect() {
   assert.strictEqual(context.wsQueue.shift(), 'getbtoutput=1');
 }
 context.initBluetoothSettings();
+assert.strictEqual(elements['bt-trim'].disabled, true);
 assert.strictEqual(elements['bt-role-apply'].disabled, true);
 assert.strictEqual(elements['bt-route-apply'].disabled, true);
 assert.strictEqual(elements['bt-discoverable'].disabled, true);
@@ -461,4 +467,78 @@ context.bluetoothMessage({btpaired: {event: 'device', address: '000000000002', n
 assert.strictEqual(elements['bt-paired'].children.length, 2);
 assert.strictEqual(elements['bt-paired'].children[0], row);
 assert.strictEqual(name(elements['bt-paired'].children[1]), 'Live update');
+
+// Input applies immediately; rapid changes keep the latest intent until acknowledged.
+reconnect();
+const trim = elements['bt-trim'];
+const trimFeedback = elements['bt-trim-feedback'];
+context.bluetoothMessage({btoutput: {role: 'source/output', route: 1, trimDb: 0}});
+assert.strictEqual(trim.disabled, false);
+trim.value = '-6';
+trim.listeners.input();
+assert.strictEqual(elements['bt-trim-value'].textContent, '-6 dB');
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=-6');
+context.bluetoothMessage({btoutput: {role: 'source/output', trimDb: 0}});
+assert.strictEqual(trim.value, '-6');
+trim.value = '3';
+trim.listeners.input();
+trim.value = '4';
+trim.listeners.input();
+assert.strictEqual(context.wsQueue.length, 0);
+context.bluetoothMessage({bttrim: {db: -6, message: 'Saved'}});
+assert.strictEqual(trim.value, '4');
+assert.strictEqual(elements['bt-trim-value'].textContent, '+4 dB');
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=4');
+assert.strictEqual(trimFeedback.textContent, 'Saving compensation...');
+trim.value = '-6';
+trim.listeners.input();
+context.bluetoothMessage({bttrim: {db: 4, message: 'Saved'}});
+assert.strictEqual(trim.value, '-6');
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=-6');
+context.bluetoothMessage({bttrim: {db: -6, message: 'Saved'}});
+assert.strictEqual(context.wsQueue.length, 0);
+assert.strictEqual(trimFeedback.textContent, 'Saved');
+
+// Reset saves without another click, even while a previous change is in flight.
+trim.value = '6';
+trim.listeners.input();
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=6');
+elements['bt-trim-reset'].listeners.click();
+assert.strictEqual(trim.value, '0');
+assert.strictEqual(context.wsQueue.length, 0);
+context.bluetoothMessage({bttrim: {db: 6, message: 'Saved'}});
+assert.strictEqual(trim.value, '0');
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=0');
+context.bluetoothMessage({bttrim: {db: 0, message: 'Saved'}});
+assert.strictEqual(elements['bt-trim-reset'].disabled, true);
+trim.value = '-20';
+trim.listeners.input();
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=-20');
+context.bluetoothMessage({bttrim: {db: -20, message: 'Saved'}});
+elements['bt-trim-reset'].listeners.click();
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=0');
+context.bluetoothMessage({bttrim: {db: -20, error: true, message: 'Save failed'}});
+assert.strictEqual(trim.value, '-20');
+assert.strictEqual(trimFeedback.textContent, 'Save failed');
+assert.strictEqual(context.wsQueue.length, 0);
+elements['bt-trim-reset'].listeners.click();
+assert.strictEqual(context.wsQueue.pop(), 'bttrim=0');
+
+// Reconnect restores confirmed state, never silently replays uncertain writes.
+context.onClose();
+assert.strictEqual(trim.disabled, true);
+assert.strictEqual(trimFeedback.textContent, 'Connection lost; compensation save was not confirmed.');
+reconnect();
+context.bluetoothMessage({btoutput: {role: 'source/output', trimDb: -6}});
+assert.strictEqual(trim.value, '-6');
+assert.strictEqual(context.wsQueue.length, 0);
+trim.value = '7';
+trim.listeners.input();
+assert.strictEqual(context.wsQueue.length, 0);
+assert.strictEqual(trimFeedback.textContent, 'Invalid compensation: use whole dB from -20 to +6.');
+context.bluetoothMessage({btinput: {role: 'sink/input'}});
+assert.strictEqual(trim.disabled, true);
+trim.value = '-10';
+trim.listeners.input();
+assert.strictEqual(context.wsQueue.length, 0);
 console.log('Bluetooth Web UI tests passed');

@@ -204,6 +204,16 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         return true;
     }
     if (strEquals(command, "getbtoutput")) { bluetooth.publishSourceUiSnapshot(cid); return true; }
+    if (strEquals(command, "bttrim")) {
+        char* end = nullptr;
+        const long db = strtol(value, &end, 10);
+        if (end == value || *end != '\0' || !btpcm::validTrimDb(db)) {
+            log_w("##[BT]# invalid volume compensation: %s", value);
+            netserver.btSourceTrimToWs(cid, "Invalid compensation: use whole dB from -20 to +6.", true);
+            return false;
+        }
+        return bluetooth.setSourceVolumeTrimDb(static_cast<int8_t>(db), cid);
+    }
     if (strEquals(command, "btautoconn")) {
         const char* end = nullptr;
         const long enabled = strtol(value, (char**)&end, 10);

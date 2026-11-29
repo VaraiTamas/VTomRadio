@@ -13,6 +13,7 @@
 */
 #include <Arduino.h>
 #include <driver/i2s_std.h>
+#include "bt_pcm_gain.h"
 
 enum btState_e : uint8_t {
     BT_STATE_UNKNOWN    = 0,
@@ -138,6 +139,8 @@ class BluetoothPlayer {
     bool sourceUiReady() const;
     bool setSourceOutputMode(uint8_t mode, uint8_t clientId = 0);
     bool setAutoConnect(bool enabled, uint8_t clientId = 0);
+    bool setSourceVolumeTrimDb(int8_t db, uint8_t clientId = 0);
+    void updateSourceVolumeTrim();
     int8_t moduleAutoConnect() const { return _moduleAutoConnect; }
     // Apply the persisted local-DAC route before player.init()/smart-start can
     // produce PCM. begin() later performs the full module/radio setup.
@@ -504,6 +507,8 @@ class BluetoothPlayer {
     char              _sourceConnectedAddress[13] = {0};
     char              _sourceConnectedName[64] = {0};
     volatile uint8_t  _sourceOutputMode = BT_SOURCE_OUTPUT_LOCAL_AND_BLUETOOTH;
+    int32_t           _sourceTargetGainQ16 = btpcm::UNITY_GAIN_Q16;
+    btpcm::GainRamp    _sourceGainRamp;
     int8_t            _moduleBluetoothEnabled = -1;
     int8_t            _moduleAutoConnect = -1;
     bool              _autoConnectTarget = true;

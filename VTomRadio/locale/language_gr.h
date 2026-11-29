@@ -106,6 +106,7 @@ const char const_MenuSourceSub[] PROGMEM = "είσοδος";
 const char const_MenuBluetooth[] PROGMEM = "Bluetooth";
 const char const_MenuBluetoothSub[] PROGMEM = "ασύρματα";
 const char const_BtConnect[] PROGMEM = "σύνδεση";
+const char const_BtVolume[] PROGMEM = "Ένταση BT:";
 const char const_BtConnected[] PROGMEM = "Συνδεδεμένο";
 const char const_BtNoDevices[] PROGMEM = "Δεν υπάρχουν συζευγμένες συσκευές";
 const char const_BtBusy[] PROGMEM = "Περιμένετε";

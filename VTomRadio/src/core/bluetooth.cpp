@@ -323,6 +323,7 @@ void BluetoothPlayer::begin() {
     _roleConfigAttempts = 0;
     _roleConfigChanged = false;
     _sourceRadioEnabled = false;
+    updateSourceVolumeTrim();
     __atomic_store_n(&_sourcePcmObserved, false, __ATOMIC_RELEASE);
     const uint8_t savedOutputMode =
         config.store.btSourceLocalDac <= BT_SOURCE_OUTPUT_LOCAL_ONLY
@@ -5722,6 +5723,22 @@ uint32_t BluetoothPlayer::sourcePcmBufferedFrames() const {
                                                  : BT_SOURCE_PCM_RING_FRAMES;
 }
 
+bool BluetoothPlayer::setSourceVolumeTrimDb(int8_t db, uint8_t clientId) {
+    if (!config.setBtSourceTrimDb(db)) {
+        netserver.btSourceTrimToWs(clientId, "Could not save compensation; previous value retained.", true);
+        return false;
+    }
+    updateSourceVolumeTrim();
+    netserver.btSourceTrimToWs(0, "Bluetooth volume compensation saved.");
+    return true;
+}
+
+void BluetoothPlayer::updateSourceVolumeTrim() {
+    const int32_t gainQ16 = static_cast<int32_t>(lroundf(
+        powf(10.0f, config.store.btSourceTrimDb / 20.0f) * btpcm::UNITY_GAIN_Q16));
+    __atomic_store_n(&_sourceTargetGainQ16, gainQ16, __ATOMIC_RELEASE);
+}
+
 void BluetoothPlayer::pushSourcePcm(const int32_t* stereo32, size_t frames) {
     if (!stereo32 || frames == 0) {
         return;
@@ -5733,7 +5750,10 @@ void BluetoothPlayer::pushSourcePcm(const int32_t* stereo32, size_t frames) {
         return;
     }
 
-    __atomic_store_n(&_sourcePcmSampleRate, player.getSampleRate(), __ATOMIC_RELEASE);
+    const uint32_t sampleRate = player.getSampleRate();
+    __atomic_store_n(&_sourcePcmSampleRate, sampleRate, __ATOMIC_RELEASE);
+    _sourceGainRamp.setTarget(
+        __atomic_load_n(&_sourceTargetGainQ16, __ATOMIC_ACQUIRE), sampleRate);
 
     const uint32_t writeFrame =
         __atomic_load_n(&_sourcePcmWriteFrame, __ATOMIC_RELAXED);
@@ -5750,8 +5770,9 @@ void BluetoothPlayer::pushSourcePcm(const int32_t* stereo32, size_t frames) {
 
     for (size_t i = 0; i < accepted; ++i) {
         const uint32_t dst = (writeFrame + static_cast<uint32_t>(i)) & ringMask;
-        const int16_t left = static_cast<int16_t>(stereo32[i * 2] >> 16);
-        const int16_t right = static_cast<int16_t>(stereo32[i * 2 + 1] >> 16);
+        const int32_t gainQ16 = _sourceGainRamp.next();
+        const int16_t left = btpcm::gainSample(stereo32[i * 2], gainQ16);
+        const int16_t right = btpcm::gainSample(stereo32[i * 2 + 1], gainQ16);
         _sourcePcmRing[dst * 2] = left;
         _sourcePcmRing[dst * 2 + 1] = right;
 
@@ -5943,6 +5964,7 @@ bool BluetoothPlayer::startSourceRadio() {
     _sourceRadioStopRequest = false;
 
     __atomic_store_n(&_sourcePcmSampleRate, 0U, __ATOMIC_RELEASE);
+    _sourceGainRamp.reset(__atomic_load_n(&_sourceTargetGainQ16, __ATOMIC_ACQUIRE));
     __atomic_store_n(&_sourceRadioEnabled, true, __ATOMIC_SEQ_CST);
 
     BaseType_t taskCreated = xTaskCreatePinnedToCore(

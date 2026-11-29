@@ -119,6 +119,7 @@ const char const_MenuSourceSub[] PROGMEM = "wejście";
 const char const_MenuBluetooth[] PROGMEM = "Bluetooth";
 const char const_MenuBluetoothSub[] PROGMEM = "bezprzewodowo";
 const char const_BtConnect[] PROGMEM = "połącz";
+const char const_BtVolume[] PROGMEM = "Głośność BT:";
 const char const_BtConnected[] PROGMEM = "Połączono";
 const char const_BtNoDevices[] PROGMEM = "Brak sparowanych urządzeń";
 const char const_BtBusy[] PROGMEM = "Proszę czekać";
