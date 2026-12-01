@@ -565,6 +565,7 @@ void ClockWidget::_formatDate() {
         case 2: snprintf(_tmp, sizeof(_tmp), "%02d-%02d-%04d", _drawTimeinfo.tm_mday, _drawTimeinfo.tm_mon + 1, _drawTimeinfo.tm_year + 1900); break;  // NL: DD-MM-YYYY
         case 3: snprintf(_tmp, sizeof(_tmp), "%02d.%02d.%04d", _drawTimeinfo.tm_mday, _drawTimeinfo.tm_mon + 1, _drawTimeinfo.tm_year + 1900); break;  // PL/DE: DD.MM.YYYY
         case 4: snprintf(_tmp, sizeof(_tmp), "%02d/%02d/%04d", _drawTimeinfo.tm_mday, _drawTimeinfo.tm_mon + 1, _drawTimeinfo.tm_year + 1900); break;  // ES/GR: DD/MM/YYYY
+        case 5: snprintf(_tmp, sizeof(_tmp), "%02d.%02d.%04d", _drawTimeinfo.tm_mday, _drawTimeinfo.tm_mon + 1, _drawTimeinfo.tm_year + 1900); break;  // MK: DD.MM.YYYY
         default: snprintf(_tmp, sizeof(_tmp), "%04d-%02d-%02d", _drawTimeinfo.tm_year + 1900, _drawTimeinfo.tm_mon + 1, _drawTimeinfo.tm_mday); break; // ISO fallback
     }
     return;
@@ -582,6 +583,9 @@ void ClockWidget::_formatDate() {
         case 3:
             snprintf(_tmp, sizeof(_tmp), "%s - %02d. %s. %04d", LANG::dowf[_drawTimeinfo.tm_wday], _drawTimeinfo.tm_mday, LANG::mnths[_drawTimeinfo.tm_mon], _drawTimeinfo.tm_year + 1900);
             break; // PL: DOW - DD. MMM. YYYY
+        case 5:
+            snprintf(_tmp, sizeof(_tmp), "%s, %d %s %d", LANG::dowf[_drawTimeinfo.tm_wday], _drawTimeinfo.tm_mday, LANG::mnths[_drawTimeinfo.tm_mon], _drawTimeinfo.tm_year + 1900);
+            break; // MK: DOW, D MMMM YYYY
         default:
             snprintf(_tmp, sizeof(_tmp), "%s, %02d. %s. %d", LANG::dowf[_drawTimeinfo.tm_wday], _drawTimeinfo.tm_mday, LANG::mnths[_drawTimeinfo.tm_mon], _drawTimeinfo.tm_year + 1900);
             break; // DE/SK/UA/ES/GR: DOW, DD. MMM YYYY

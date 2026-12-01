@@ -24,6 +24,8 @@ namespace LANG{
 #define LANG_PATH "../../../locale/language_es.h"
 #elif LANGUAGE == CZ
 #define LANG_PATH "../../../locale/language_cz.h"
+#elif LANGUAGE == MK
+#define LANG_PATH "../../../locale/language_mk.h"
 #endif
 
 #include LANG_PATH

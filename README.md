@@ -128,6 +128,11 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a> 
 
+## v0.3.2
+- Hibajavítás ahol a connectmedia.hu -ról származó sztrímek összeomlást okoztak. (by Maciej Bednarski)
+- Hozzáadva a macedón nyelvi támogatás. (by Stefan Kostovski)
+- Dátumformák bővítése.
+- WEB mód lejátszási listája újrapróbálkozik HTTP-, hálózati-, timeout- és üres válasznál.
 ## v0.3.1
 - Bluetooth kapcsolat saját hangerő kompenzációs beállítást kapott. Ez a funkció elérhető a Bluetooth menüben és a WEB UI -on is.
 - Névnapokhoz hozzáadva EN angol és MK macedón nyelvek támogatása. (by Stefan Kostovski)

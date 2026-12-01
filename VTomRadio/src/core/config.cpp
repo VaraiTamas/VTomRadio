@@ -236,7 +236,7 @@ void Config::init() {
     }
     if (store.clockFontStyle > CLOCKFONT_STYLE_ANDROIDCLOCK) { saveValue(&store.clockFontStyle, static_cast<uint8_t>(CLOCKFONT_STYLE)); }
     if (store.clockFontStyle != CLOCKFONT_STYLE_DIGI7 && store.clockFontMono) { saveValue(&store.clockFontMono, false); }
-    if (store.dateFormat > 4) { saveValue(&store.dateFormat, static_cast<uint8_t>(0)); }
+    if (store.dateFormat > 5) { saveValue(&store.dateFormat, static_cast<uint8_t>(0)); }
     if (isVolumeCurveInvalid(store)) {
         setDefaultVolumeCurve();
         for (size_t i = 0; i < 21; ++i) { saveValue(&store.volumeCurveDb[i], store.volumeCurveDb[i], false, true); }

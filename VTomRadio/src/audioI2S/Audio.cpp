@@ -34,7 +34,7 @@ constexpr size_t m_frameSizeVORBIS = UINT16_MAX; // OGG length is normally 4080 
 constexpr size_t m_outbuffSize = 4608 * 2;
 constexpr size_t m_resamplesBuffSize = m_outbuffSize * 8; // SRmin: 6KHz -> SRmax: 48K
 
-constexpr size_t AUDIO_STACK_SIZE = 3500;
+constexpr size_t AUDIO_STACK_SIZE = 3500; // (MB) 3500 remains: 8192 was consuming RAM needed for HTTPS connections (with an lwIP fix))
 
 // static allocations for Audio task
 StaticTask_t __attribute__((unused)) xAudioTaskBuffer;
@@ -895,7 +895,9 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
     rqh.append("Icy-MetaData:1\r\n");
     rqh.append("Pragma: no-cache\r\n");
     rqh.append("Cache-Control: no-cache\r\n");
-    rqh.append("Range: bytes=0-\r\n");
+    // (MB) "Range" as in the author's (e.g. FLAC BDPST ROCK server gives it a lot of space to start with), but not for stations, 
+    // at which the server (connectmedia.hu) inserts the first ICY metadata block too early via "Range".
+    if (strcmp(m_mbNoRangeHost, c_host.get()) != 0) rqh.append("Range: bytes=0-\r\n");
     rqh.append("Accept: */*\r\n");
     rqh.appendf("User-Agent: {}\r\n", m_f_alt_user_agent ? user_agent_0 : user_agent_1);
     if (authLen > 0) {
@@ -3593,6 +3595,13 @@ void Audio::loop() {
     get_info();
     if (!m_f_running) return;
 
+    if (m_mbRetryNoRange) { // (MB) ICY metadata shifted -> reconnect without "Range"
+        m_mbRetryNoRange = false;
+        AUDIO_LOG_WARN("ICY metadata misaligned, reconnecting without Range");
+        connecttohost(m_mbNoRangeHost);
+        return;
+    }
+
     if (m_f_firstLoop) {
         m_f_firstLoop = false;
         memset(&m_lVar, 0, sizeof(m_lVar));
@@ -4426,6 +4435,7 @@ void Audio::processWebStream() {
         m_metacount = m_metaint;
         m_f_allDataReceived = false;
         readMetadata(0, &readedBytes, true);
+        m_mbMetaChecked = 0; // (MB)
         getChunkSize(0, true);
         m_audioFilePosition = 0;
     }
@@ -5808,9 +5818,10 @@ uint32_t Audio::decodeError(int8_t res, uint8_t* data, int32_t bytesDecoded) {
     }
     if (m_codec == CODEC_MP3) {
         if (res == MP3Decoder::MP3_NEED_RESTART) {
-            info(*this, evt_info, "" ANSI_ESC_RED "Network error" ANSI_ESC_RESET "");
-            connecttohost(m_lastHost.get());
-            return 0;
+        // (MB) without reconnecting: connecttohost() called from the audio task was overflowing its stack
+        // (TLS in the case of HTTPS), causing the radio to restart. We skip the malformed frame and look for the next one.
+            m_f_playing = false;
+            return bytesDecoded ? bytesDecoded : 1;
         }
     }
     m_f_playing = false;             // seek for new syncword
@@ -7224,6 +7235,16 @@ bool Audio::readMetadata(uint32_t maxBytes, uint16_t* readedBytes, bool first) {
     if (m_rmet.pos_ml == m_rmet.metaDataSize) {
         m_metadataBuff[m_rmet.pos_ml] = '\0';
         // m_metadataBuff.hex_dump(m_rmet.metaDataSize);
+        if (m_mbMetaChecked < 3) { // (MB) a valid ICY block contains "Stream Title"/"Stream Url"; junk = an offset block
+            m_mbMetaChecked++;
+            if (m_metadataBuff.strlen() > 0 && m_metadataBuff.index_of_icase("stream", 0) < 0 && m_lastHost.valid() && strcmp(m_mbNoRangeHost, m_lastHost.get()) != 0 &&
+                strlen(m_lastHost.get()) < sizeof(m_mbNoRangeHost)) {
+                strcpy(m_mbNoRangeHost, m_lastHost.get());
+                m_mbRetryNoRange = true;
+                m_mbMetaChecked = 3;
+                m_metadataBuff[0] = 0; // do not show junk as the title
+            }
+        }
         if (m_metadataBuff.strlen() > 0) { // Any info present?
             // metaline contains artist and song name.  For example:
             // "StreamTitle='Don McLean - American Pie';StreamUrl='';"

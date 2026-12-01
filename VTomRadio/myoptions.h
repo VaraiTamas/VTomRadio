@@ -20,7 +20,7 @@
 
 /* Itt tudod beállítani a program nyelvét
    You can set the program language here.
-   Supported languages: HU NL PL RU EN GR SK DE UA ES CZ. */
+   Supported languages: HU NL PL RU EN GR SK DE UA ES CZ MK */
 #define LANGUAGE HU
 
 /* -- Névnapok megjelenítése -- Display name days --

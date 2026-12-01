@@ -1106,7 +1106,9 @@ int32_t MP3Decoder::decode(uint8_t* inbuf, int32_t* bytesLeft, int32_t* outbuf) 
         }
     }
 
-    if (m_invalid_frame.start == true && m_invalid_frame.timer + 3000 > millis()) m_invalid_frame.start = false;
+    // (MB) bylo "timer + 3000 > millis()" (odwrocone): pojedyncze zle ramki sumowaly sie przez caly strumien
+    // i po ~6 dawaly MP3_NEED_RESTART. Teraz okno 3 s od pierwszej zlej ramki (odporne na przekrecenie millis()).
+    if (m_invalid_frame.start == true && (uint32_t)(millis() - m_invalid_frame.timer) > 3000) m_invalid_frame.start = false;
 
     if (frameLen <= 0) {
         int skip = abs(frameLen);

@@ -613,6 +613,10 @@ class Audio {
     audiolib::tspp_t       m_tspp;
     audiolib::pwst_t       m_pwst;
     audiolib::gchs_t       m_gchs;
+    // (MB) ICY metadata self-repair: a station to which we connect without a "Range" header (see connecttohost/readMetadata)
+    char                   m_mbNoRangeHost[256] = {0};
+    bool                   m_mbRetryNoRange = false;
+    uint8_t                m_mbMetaChecked = 0;
     audiolib::pwf_t        m_pwf;
     audiolib::pad_t        m_pad;
     audiolib::sbyt_t       m_sbyt;

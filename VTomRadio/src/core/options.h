@@ -2,7 +2,7 @@
 #    define options_h
 #    pragma once
 
-#    define FW_VERSION "0.3.0"
+#    define FW_VERSION "0.3.2"
 
 #    ifndef THEME_CSV_VERSION
 #        define THEME_CSV_VERSION "0.0.4"
@@ -652,6 +652,7 @@ STORE YOUR SETTINGS IN THE *** myoptions.h *** FILE.
 #define UA  9
 #define DE  10
 #define ES  11
+#define MK  12
 #ifndef LANGUAGE
   #define LANGUAGE EN
 #endif
