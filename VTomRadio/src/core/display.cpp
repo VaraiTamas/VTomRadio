@@ -266,6 +266,10 @@ void Display::_buildPager() {
 #    endif
 
     if (_vuwidget) { pages[PG_PLAYER]->addWidget(_vuwidget); }
+#    ifdef BUFWARN_SIZE
+    _bufwarn = new BufWarnWidget(&dsp, BUFWARN_LEFT, BUFWARN_TOP, BUFWARN_SIZE);  // (MB) low buffer "!" next to the VU meter
+    if (_bufwarn) { pages[PG_PLAYER]->addWidget(_bufwarn); }
+#    endif
     pages[PG_PLAYER]->addWidget(_clock);
     pages[PG_SCREENSAVER]->addWidget(_clock);
     pages[PG_PLAYER]->addPage(_footer);
@@ -814,6 +818,7 @@ void Display::loop() {
                 case DSPRSSI:
                     _setRSSI(request.payload);
                     if (_heapbar && config.store.audioinfo) { _heapbar->setValue(player.isRunning() ? player.inBufferFilled() : 0); }
+                    _bufWarning(); // (MB)
                     break;
 
                 case PSTART: _layoutChange(true); break;
@@ -932,6 +937,54 @@ void Display::_updStatus(int status) {
         _updWarn->setText(LANG::const_UpdRetry);
     }
 #    endif
+// (MB) "!" in a white square when the audio buffer runs low.
+// Thresholds are in SECONDS of audio (from the station bitrate), not in percent of the buffer: the same buffer
+// holds 19 s of a 64k station, but only about 1 s of FLAC. There is also a lower limit in bytes, because the MP3
+// decoder goes silent when there is less than about 18 KB in the buffer.
+//   - "!" turns on when less than BUFWARN_ON_MS of audio is left (or less than BUFWARN_MIN_BYTES),
+//   - it turns off when the buffer is back above BUFWARN_OFF_MS (and above 2 x BUFWARN_MIN_BYTES),
+//   - it works only after the buffer reached the "off" level once after the station started (no blinking at start),
+//   - the state is reset only when the station changes, not when the same station reconnects.
+#    ifndef BUFWARN_ON_MS
+#        define BUFWARN_ON_MS 750
+#    endif
+#    ifndef BUFWARN_OFF_MS
+#        define BUFWARN_OFF_MS 1500
+#    endif
+#    ifndef BUFWARN_MIN_BYTES
+#        define BUFWARN_MIN_BYTES 24000
+#    endif
+void Display::_bufWarning() {
+    if (!_bufwarn) { return; }
+    static bool     armed = false, shown = false;
+    static uint16_t station = 0;
+
+    if (config.lastStation() != station) { // another station: start from scratch
+        station = config.lastStation();
+        armed = shown = false;
+    }
+    if (!player.isRunning()) {
+        // stopped or reconnecting: show nothing, but remember that this station was "armed"
+        _bufwarn->setShown(false);
+        return;
+    }
+    const uint32_t kbps = config.station.bitrate;
+    if (kbps == 0) { // bitrate not known yet: keep the state
+        _bufwarn->setShown(shown);
+        return;
+    }
+    const uint32_t bytesPerSec = kbps * 1000 / 8;
+    const uint32_t filled = player.inBufferFilled();
+    const uint32_t onLevel = max<uint32_t>((uint64_t)bytesPerSec * BUFWARN_ON_MS / 1000, BUFWARN_MIN_BYTES);
+    const uint32_t offLevel = max<uint32_t>((uint64_t)bytesPerSec * BUFWARN_OFF_MS / 1000, 2 * BUFWARN_MIN_BYTES);
+
+    if (filled > offLevel) {
+        armed = true;
+        shown = false;
+    } else if (armed && filled < onLevel) {
+        shown = true;
+    }
+    _bufwarn->setShown(shown);
 }
 
 void Display::_setRSSI(int rssi) {

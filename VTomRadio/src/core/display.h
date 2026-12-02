@@ -22,6 +22,7 @@ class VolumeWidget;
 class WifiWidget;
 class BtWidget;
 class NamedayWidget;
+class BufWarnWidget;  // (MB)
 
 class Display {
   public:
@@ -107,6 +108,8 @@ class Display {
     void           _updScreen();
     void           _updProgress(int pct);
     void           _updStatus(int status);
+    void    _bufWarning();  // (MB) low audio buffer indicator
+    BufWarnWidget* _bufwarn = nullptr;  // (MB)
 };
 
 #else
