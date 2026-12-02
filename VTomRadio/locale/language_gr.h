@@ -61,6 +61,13 @@ const char  const_PlConnect[]    PROGMEM = "[σύνδεση]";
 const char  const_DlgVolume[]    PROGMEM = "ΕΝΤΑΣΗ";
 const char    const_DlgLost[]    PROGMEM = "* χάθηκε το σήμα *";
 const char  const_DlgUpdate[]    PROGMEM = "* ΕΝΗΜΕΡΩΣΗ *";
+const char const_UpdTitle[] PROGMEM = "ΕΝΗΜΕΡΩΣΗ"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Υλικολογισμικό"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "Σύστημα αρχείων"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Μην το απενεργοποιείτε!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Έτοιμο, επανεκκίνηση..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Σφάλμα ενημέρωσης!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Δοκιμάστε ξανά"; // (MB) update screen
 const char const_getWeather[]    PROGMEM = "";
 const char  const_waitForSD[]    PROGMEM = "INDEX SD";
 

@@ -61,6 +61,13 @@ const char  const_PlConnect[]    PROGMEM = "[поврзување]";
 const char  const_DlgVolume[]    PROGMEM = "ГЛАСНОСТ";
 const char    const_DlgLost[]    PROGMEM = "* ИЗГУБЕНО *";
 const char  const_DlgUpdate[]    PROGMEM = "* АЖУРИРАЊЕ *";
+const char const_UpdTitle[] PROGMEM = "АЖУРИРАЊЕ"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Фирмвер"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "Датотечен систем"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Не исклучувајте!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Готово, рестартирање..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Грешка при ажурирање!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Обидете се повторно"; // (MB) update screen
 const char const_getWeather[]    PROGMEM = "";
 const char  const_waitForSD[]    PROGMEM = "ИНДЕКС SD";
 

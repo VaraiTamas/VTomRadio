@@ -61,6 +61,13 @@ const char  const_PlConnect[]    PROGMEM = "[соединение]";
 const char  const_DlgVolume[]    PROGMEM = "ГРОМКОСТЬ";
 const char    const_DlgLost[]    PROGMEM = "ОТКЛЮЧЕНО";
 const char  const_DlgUpdate[]    PROGMEM = "ОБНОВЛЕНИЕ";
+const char const_UpdTitle[] PROGMEM = "ОБНОВЛЕНИЕ"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Прошивка"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "Файловая система"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Не выключайте питание!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Готово, перезагрузка..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Ошибка обновления!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Попробуйте ещё раз"; // (MB) update screen
 const char const_getWeather[]    PROGMEM = "";
 const char  const_waitForSD[]    PROGMEM = "ИНДЕКС SD";
 

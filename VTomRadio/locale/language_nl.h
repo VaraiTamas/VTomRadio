@@ -61,6 +61,13 @@ const char const_PlConnect[] PROGMEM = "[verbonden]";
 const char const_DlgVolume[] PROGMEM = "volume";
 const char const_DlgLost[] PROGMEM = "* verbinding verbroken *";
 const char const_DlgUpdate[] PROGMEM = "* update *";
+const char const_UpdTitle[] PROGMEM = "UPDATE"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Firmware"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "Bestandssysteem"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Niet uitschakelen!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Klaar, herstarten..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Update mislukt!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Probeer opnieuw"; // (MB) update screen
 const char const_getWeather[] PROGMEM = "";
 const char const_waitForSD[] PROGMEM = "INDEX SD";
 
