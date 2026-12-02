@@ -43,7 +43,8 @@ void setupOTA() {
 #    endif
     ArduinoOTA
         .onStart([]() {
-            player.sendCommand({PR_STOP, 0});
+            player.beginUpdate();
+            player.loop(); // ArduinoOTA.handle() blocks the loop task during the upload, so the stop must be processed here
             display.putRequest(UPDSTATUS, ArduinoOTA.getCommand() == U_FLASH ? UPD_FIRMWARE : UPD_FILESYSTEM); // (MB) update screen
             display.putRequest(NEWMODE, UPDATING);
             Serial.printf("Start OTA updating %s\r\n", ArduinoOTA.getCommand() == U_FLASH ? "firmware" : "filesystem");
@@ -58,6 +59,8 @@ void setupOTA() {
         })
         .onError([](ota_error_t error) {
             Serial.printf("Error[%u]: ", error);
+            player.endUpdate();
+            display.putRequest(UPDSTATUS, UPD_ERROR);
             if (error == OTA_AUTH_ERROR) {
                 Serial.printf("Auth Failed\r\n");
             } else if (error == OTA_BEGIN_ERROR) {

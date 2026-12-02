@@ -43,6 +43,8 @@ private:
   void _loadVol();
   int8_t uiToDb(int8_t uiVal);
   bool _hasError;
+  volatile bool _updateLock = false;
+  bool _blockedByUpdate(const playerRequestParams_t &request) const;
   // Buffers for PR_URL request
   // (fixed sizes to avoid dependency on BUFLEN macro)
   char _urlBuf[512];
@@ -69,6 +71,10 @@ public:
   bool wantsPlayback() const;
   bool sendCommandFirst(playerRequestParams_t request);
   void resetQueue();
+  // Firmware/filesystem update: stops playback and refuses start commands until endUpdate() (or reboot).
+  void beginUpdate();
+  void endUpdate() { _updateLock = false; }
+  bool updateLocked() const { return _updateLock; }
 #ifdef MQTT_ROOT_TOPIC
   void browseUrl();
 #endif

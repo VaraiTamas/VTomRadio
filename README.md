@@ -128,6 +128,10 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a> 
 
+## v0.3.3 (by Maciej Bednarski)
+- Új frissítési képernyő megjelenítése (webes panel /webboard vagy ArduinoOTA) esetén
+- RTC nélküli óra az időt a rendszerórából veszi.
+- Alacsony hangpuffer figyelmeztetés: "!" a VU-mérő mellett
 ## v0.3.2
 - Hibajavítás ahol a connectmedia.hu -ról származó sztrímek összeomlást okoztak. (by Maciej Bednarski)
 - Hozzáadva a macedón nyelvi támogatás. (by Stefan Kostovski)

@@ -2015,11 +2015,12 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
     if (!index) {
       int target = (request->getParam("updatetarget", true)->value() == "littlefs") ? U_LITTLEFS : U_FLASH;
       Serial.printf("Update Start: %s\n", filename.c_str());
-      player.sendCommand({PR_STOP, 0});
+      player.beginUpdate();
       display.putRequest(UPDSTATUS, target == U_LITTLEFS ? UPD_FILESYSTEM : UPD_FIRMWARE);  // (MB) update screen
       display.putRequest(NEWMODE, UPDATING);
       if (!Update.begin(UPDATE_SIZE_UNKNOWN, target)) {
         Update.printError(Serial);
+        player.endUpdate();
         request->send(200, "text/html", updateError());
       }
     }
@@ -2047,6 +2048,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
         display.putRequest(UPDSTATUS, UPD_DONE);  // (MB)
       } else {
         Update.printError(Serial);
+        player.endUpdate();
         request->send(200, "text/html", updateError());
         display.putRequest(UPDSTATUS, UPD_ERROR);  // (MB)
       }

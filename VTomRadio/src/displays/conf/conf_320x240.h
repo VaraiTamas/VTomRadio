@@ -74,6 +74,16 @@ const BitrateBoxConfig bitrateConf PROGMEM = { TFT_FRAMEWDT, 104, 14, WA_CENTER,
 const VU_WidgetConfig vuConf              PROGMEM = { 29, 189, 8, 200, 5, 4, 2, 20, 8, 16, 6  };   // Standard: two VU rows
 const VU_WidgetConfig vuConfBidirectional PROGMEM = { 17, 197, 8, 138, 5, 4, 2, 14, 6, 16, 6  };   // Boombox style: side by side
 
+/* (MB) UPDATE SCREEN: progress bar instead of a single text, without the footer (volume, station number) */
+#define UPD_SCREEN 1
+// left, top, width, height, textsize, align, border, radius, fill, paddingX, paddingY
+const textBoxConfig updTitleConf  PROGMEM = {TFT_FRAMEWDT, 6, MAX_WIDTH, 34, 26, WA_CENTER, 0, 0, true, 0, 0};    // title
+const textBoxConfig updWhatConf   PROGMEM = {TFT_FRAMEWDT, 52, MAX_WIDTH, 28, 18, WA_CENTER, 0, 0, true, 0, 0};   // what is being uploaded
+const textBoxConfig updPctConf    PROGMEM = {TFT_FRAMEWDT, 132, MAX_WIDTH, 44, 36, WA_CENTER, 0, 0, true, 0, 0};  // percent
+const textBoxConfig updWarnConf   PROGMEM = {30, 186, 260, 36, 18, WA_CENTER, 2, 6, true, 0, 0};                  // warning in a frame
+/* {{ left, top, fontsize, align }, width, height, outlined } */
+const FillConfig    updBarConf    PROGMEM = {{24, 94, 0, WA_LEFT}, 272, 26, true};                                // progress bar
+
 /* STRINGS  */
 const char numtxtFmt[]  PROGMEM = "%d";
 const char rssiFmt[]    PROGMEM = "WiFi %ddBm";

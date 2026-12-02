@@ -567,6 +567,10 @@ void Display::_drawNextStationNum(uint16_t num) {
 
 void Display::putRequest(displayRequestType_e type, int payload) {
     if (displayQueue == NULL) { return; }
+    if (type == UPDPROGRESS) { // (MB) bypasses the queue: only the latest value matters, and a full queue must not stall the upload
+        _updPctShared = payload;
+        return;
+    }
     switch (type) {
         case DRAWPLAYLIST:
         case NEWTITLE:
@@ -578,7 +582,6 @@ void Display::putRequest(displayRequestType_e type, int payload) {
         case DSPRSSI:
         case DRAWVOL:
         case DRAWINPUTSELECT:
-        case UPDPROGRESS: // (MB) only the latest progress matters
             purgeQueuedRequestType(type);
             break;
         default:
@@ -647,6 +650,15 @@ void Display::loop() {
     if (_btwidget) { _btwidget->setConnected(bluetooth.connected()); }
 #    endif
     _pager->loop();
+#    ifdef UPD_SCREEN
+    if (_mode == UPDATING && _updPage) {
+        const int pct = _updPctShared;
+        if (pct >= 0 && pct != _updPctDrawn) {
+            _updPctDrawn = pct;
+            _updProgress(pct);
+        }
+    }
+#    endif
     requestParams_t request;
     if (xQueueReceive(displayQueue, &request, DSP_QUEUE_TICKS)) {
         bool pm_result = true;
@@ -907,6 +919,7 @@ void Display::_updScreen() {
     _updWarn->setText(LANG::const_UpdWarn);
     _updBar->setValue(0);
     _updBar->setColors(config.theme.digit, bg); // resets the bar, so it is drawn from zero
+    _updPctShared = _updPctDrawn = -1;
     _pager->setPage(_updPage);
 #    endif
 }
@@ -937,6 +950,8 @@ void Display::_updStatus(int status) {
         _updWarn->setText(LANG::const_UpdRetry);
     }
 #    endif
+}
+
 // (MB) "!" in a white square when the audio buffer runs low.
 // Thresholds are in SECONDS of audio (from the station bitrate), not in percent of the buffer: the same buffer
 // holds 19 s of a 64k station, but only about 1 s of FLAC. There is also a lower limit in bytes, because the MP3

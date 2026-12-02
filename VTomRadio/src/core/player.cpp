@@ -100,15 +100,25 @@ void Player::init() {
   Serial.println("done");
 }
 
+bool Player::_blockedByUpdate(const playerRequestParams_t &request) const {
+  return _updateLock && request.type != PR_STOP && request.type != PR_VOL && request.type != PR_VUTONUS;
+}
+
+void Player::beginUpdate() {
+  _updateLock = true;
+  resetQueue();
+  sendCommandFirst({PR_STOP, 0});
+}
+
 bool Player::sendCommand(playerRequestParams_t request) {
-  if (playerQueue == NULL) {
+  if (playerQueue == NULL || _blockedByUpdate(request)) {
     return false;
   }
   return xQueueSend(playerQueue, &request, PLQ_SEND_DELAY) == pdPASS;
 }
 
 bool Player::sendCommandNoWait(playerRequestParams_t request) {
-  return playerQueue && xQueueSend(playerQueue, &request, 0) == pdPASS;
+  return playerQueue && !_blockedByUpdate(request) && xQueueSend(playerQueue, &request, 0) == pdPASS;
 }
 
 bool Player::readyForWebStation() const {
@@ -120,7 +130,7 @@ bool Player::wantsPlayback() const {
 }
 
 bool Player::sendCommandFirst(playerRequestParams_t request) {
-  if (playerQueue == NULL) {
+  if (playerQueue == NULL || _blockedByUpdate(request)) {
     return false;
   }
   return xQueueSendToFront(playerQueue, &request, PLQ_SEND_DELAY) == pdPASS;
