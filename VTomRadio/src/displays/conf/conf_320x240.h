@@ -24,16 +24,16 @@
 
 /* SCROLLS  */                            /* {{ left, top, fontsize, align }, buffsize, uppercase, width, scrolldelay, scrolldelta, scrolltime } */
 const ScrollConfig metaConf       PROGMEM = {{ TFT_FRAMEWDT, 0, 26, WA_CENTER    }, 140, true,  MAX_WIDTH, 5000, 3, 30 };
-const ScrollConfig title1Conf     PROGMEM = {{ TFT_FRAMEWDT, 33, 16, WA_CENTER   }, 140, true,  MAX_WIDTH, 5000, 3, 30 };
-const ScrollConfig title2Conf     PROGMEM = {{ TFT_FRAMEWDT, 52, 16, WA_CENTER   }, 140, false, MAX_WIDTH, 5000, 3, 30 };
+const ScrollConfig title1Conf     PROGMEM = {{ TFT_FRAMEWDT, 35, 16, WA_CENTER   }, 140, true,  MAX_WIDTH, 5000, 3, 30 };
+const ScrollConfig title2Conf     PROGMEM = {{ TFT_FRAMEWDT, 55, 16, WA_CENTER   }, 140, false, MAX_WIDTH, 5000, 3, 30 };
 const ScrollConfig playlistConf   PROGMEM = {{ TFT_FRAMEWDT, 112, 18, WA_LEFT    }, 140, false, MAX_WIDTH, 1000, 3, 30 };
 const ScrollConfig apTitleConf    PROGMEM = {{ TFT_FRAMEWDT, TFT_FRAMEWDT, 3, WA_CENTER }, 140, false, MAX_WIDTH, 0, 4, 20 };
 const ScrollConfig apSettConf     PROGMEM = {{ TFT_FRAMEWDT, 240-TFT_FRAMEWDT-16, 2, WA_LEFT }, 140, false, MAX_WIDTH, 0, 3, 30 };
-const ScrollConfig weatherConf    PROGMEM = {{ TFT_FRAMEWDT, 75, 16, WA_CENTER }, 300, false, MAX_WIDTH, 0, 3, 60 };
+const ScrollConfig weatherConf    PROGMEM = {{ TFT_FRAMEWDT, 77, 16, WA_CENTER }, 300, false, MAX_WIDTH, 0, 3, 60 };
 
 /* BACKGROUNDS  */                        /* {{ left, top, fontsize, align }, width, height, outlined } */
-const FillConfig   metaBGConf     PROGMEM = {{ TFT_FRAMEWDT, 0, 0, WA_LEFT }, DSP_WIDTH - TFT_FRAMEWDT*2, 32, false };
-const FillConfig   metaBGConfInv  PROGMEM = {{ TFT_FRAMEWDT, 32, 0, WA_LEFT }, DSP_WIDTH - TFT_FRAMEWDT*2, 1, false };
+const FillConfig   metaBGConf     PROGMEM = {{ TFT_FRAMEWDT, 33, 0, WA_LEFT }, DSP_WIDTH - TFT_FRAMEWDT*2, 1, false }; // line under the station name (the Roboto 26 sprite is 33 px high)
+const FillConfig   metaBGConfInv  PROGMEM = {{ TFT_FRAMEWDT, 33, 0, WA_LEFT }, DSP_WIDTH - TFT_FRAMEWDT*2, 1, false };
 const FillConfig   volbarConf     PROGMEM = {{ TFT_FRAMEWDT, DSP_HEIGHT-TFT_FRAMEWDT-6, 0, WA_LEFT }, MAX_WIDTH, 5, true };
 const FillConfig   playlBGConf    PROGMEM = {{ 0, 107, 0, WA_LEFT }, DSP_WIDTH, 24, false };
 const FillConfig   heapbarConf    PROGMEM = {{ 0, DSP_HEIGHT-2, 0, WA_LEFT }, DSP_WIDTH, 2, false };
@@ -77,7 +77,7 @@ const VU_WidgetConfig vuConfBidirectional PROGMEM = { 17, 197, 8, 138, 5, 4, 2, 
 /* (MB) UPDATE SCREEN: progress bar instead of a single text, without the footer (volume, station number) */
 #define UPD_SCREEN 1
 // left, top, width, height, textsize, align, border, radius, fill, paddingX, paddingY
-const textBoxConfig updTitleConf  PROGMEM = {TFT_FRAMEWDT, 6, MAX_WIDTH, 34, 26, WA_CENTER, 0, 0, true, 0, 0};    // title
+const textBoxConfig updTitleConf  PROGMEM = {TFT_FRAMEWDT, 0, MAX_WIDTH, 33, 26, WA_CENTER, 0, 0, true, 0, 0};     // title, above the line
 const textBoxConfig updWhatConf   PROGMEM = {TFT_FRAMEWDT, 52, MAX_WIDTH, 28, 18, WA_CENTER, 0, 0, true, 0, 0};   // what is being uploaded
 const textBoxConfig updPctConf    PROGMEM = {TFT_FRAMEWDT, 132, MAX_WIDTH, 44, 36, WA_CENTER, 0, 0, true, 0, 0};  // percent
 const textBoxConfig updWarnConf   PROGMEM = {30, 186, 260, 36, 18, WA_CENTER, 2, 6, true, 0, 0};                  // warning in a frame
