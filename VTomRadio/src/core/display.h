@@ -100,6 +100,14 @@ class Display {
     void    _setRSSI(int rssi);
     void    _updateBootSprite(int ssidIndex);
     void    _refreshThemeColors();
+    // (MB) update screen with a progress bar
+    Page*          _updPage = nullptr;
+    textBoxWidget *_updTitle = nullptr, *_updWhat = nullptr, *_updPct = nullptr, *_updWarn = nullptr;
+    SliderWidget*  _updBar = nullptr;
+    uint8_t        _updTarget = UPD_FIRMWARE;
+    void           _updScreen();
+    void           _updProgress(int pct);
+    void           _updStatus(int status);
     void    _bufWarning();  // (MB) low audio buffer indicator
     BufWarnWidget* _bufwarn = nullptr;  // (MB)
 };

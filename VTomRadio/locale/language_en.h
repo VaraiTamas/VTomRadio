@@ -60,6 +60,13 @@ const char  const_PlConnect[]    PROGMEM = "[connecting]";
 const char  const_DlgVolume[]    PROGMEM = "VOLUME";
 const char    const_DlgLost[]    PROGMEM = "* LOST *";
 const char  const_DlgUpdate[]    PROGMEM = "* UPDATING *";
+const char const_UpdTitle[] PROGMEM = "UPDATE"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Firmware"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "File system"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Do not turn off the power!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Done, restarting..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Update failed!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Please try again"; // (MB) update screen
 const char const_getWeather[]    PROGMEM = "";
 const char  const_waitForSD[]    PROGMEM = "INDEX SD";
 

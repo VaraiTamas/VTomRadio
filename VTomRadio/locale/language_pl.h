@@ -74,6 +74,13 @@ const char  const_PlConnect[]    PROGMEM = "[connecting]";
 const char  const_DlgVolume[]    PROGMEM = "VOLUME";
 const char    const_DlgLost[]    PROGMEM = "* LOST *";
 const char  const_DlgUpdate[]    PROGMEM = "* UPDATING *";
+const char const_UpdTitle[] PROGMEM = "AKTUALIZACJA"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Oprogramowanie"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "System plików"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Nie wyłączaj zasilania!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Gotowe, restart..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Błąd aktualizacji!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Spróbuj wgrać jeszcze raz"; // (MB) update screen
 const char const_getWeather[]    PROGMEM = "";
 const char  const_waitForSD[]    PROGMEM = "INDEX SD";
 

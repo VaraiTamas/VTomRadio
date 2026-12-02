@@ -61,6 +61,13 @@ const char  const_PlConnect[]    PROGMEM = "--> připojování";
 const char  const_DlgVolume[]    PROGMEM = "hlasitost";
 const char    const_DlgLost[]    PROGMEM = "* ztráta signálu *";
 const char  const_DlgUpdate[]    PROGMEM = "* obnova *";
+const char const_UpdTitle[] PROGMEM = "AKTUALIZACE"; // (MB) update screen
+const char const_UpdFirmware[] PROGMEM = "Firmware"; // (MB) update screen
+const char const_UpdFilesystem[] PROGMEM = "Souborový systém"; // (MB) update screen
+const char const_UpdWarn[] PROGMEM = "Nevypínejte napájení!"; // (MB) update screen
+const char const_UpdDone[] PROGMEM = "Hotovo, restart..."; // (MB) update screen
+const char const_UpdError[] PROGMEM = "Chyba aktualizace!"; // (MB) update screen
+const char const_UpdRetry[] PROGMEM = "Zkuste to znovu"; // (MB) update screen
 const char const_getWeather[]    PROGMEM = "";
 const char  const_waitForSD[]    PROGMEM = "INDEX SD";
 
