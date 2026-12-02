@@ -22,6 +22,7 @@ class VolumeWidget;
 class WifiWidget;
 class BtWidget;
 class NamedayWidget;
+class BufWarnWidget;  // (MB)
 
 class Display {
   public:
@@ -99,6 +100,8 @@ class Display {
     void    _setRSSI(int rssi);
     void    _updateBootSprite(int ssidIndex);
     void    _refreshThemeColors();
+    void    _bufWarning();  // (MB) low audio buffer indicator
+    BufWarnWidget* _bufwarn = nullptr;  // (MB)
 };
 
 #else

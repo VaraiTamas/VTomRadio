@@ -70,6 +70,12 @@ const BitrateBoxConfig bitrateConf PROGMEM = {TFT_FRAMEWDT, 145, 20, WA_CENTER, 
 const VU_WidgetConfig vuConf PROGMEM = {37, 258, 9, 300, 7, 6, 2, 30, 11, 22, 12};              // ALAP VU: két VU egymás alatt
 const VU_WidgetConfig vuConfBidirectional PROGMEM = {45, 265, 8, 180, 7, 6, 2, 20, 9, 22, 12}; // BOOMBOX_STYLE: két VU egymás mellett
 
+/* (MB) Low audio buffer "!": white square on the right, at the middle height of the VU meter
+   (VU: top 258, height 7+6+7 = 20, middle 268). Right edge in line with the Wi-Fi icon (470). */
+#define BUFWARN_SIZE 18
+#define BUFWARN_LEFT (470 - BUFWARN_SIZE)
+#define BUFWARN_TOP  (268 - BUFWARN_SIZE / 2)
+
 /* STRINGS  */
 const char numtxtFmt[]  PROGMEM = "%d";
 const char rssiFmt[]    PROGMEM = "WiFi %ddBm";

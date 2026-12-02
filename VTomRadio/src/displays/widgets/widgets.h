@@ -3,6 +3,7 @@
 #include "widget.h"
 #include "bitrateWidget.h"
 #include "btWidget.h"
+#include "bufWarnWidget.h"  // (MB)
 #include "clockWidget.h"
 #include "fillWidget.h"
 #include "imageWidget.h"
