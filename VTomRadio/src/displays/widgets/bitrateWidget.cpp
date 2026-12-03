@@ -78,25 +78,25 @@ bool BitrateWidget::_applyFont() {
     return _usingVlw;
 }
 
-void BitrateWidget::setBitrate(uint16_t bitrate) {
-    _bitrate = bitrate;
+void BitrateWidget::setInfo(BitrateFormat format, uint16_t bitrate) {
+    if (bitrate > 20000) { bitrate /= 1000; }
+    if (!_bluetooth && format == _format && bitrate == _bitrate) return; // nincs változás, nincs újrarajzolás
 
-    if (_bitrate > 20000) { _bitrate /= 1000; }
-
-    _draw();
-}
-
-void BitrateWidget::setFormat(BitrateFormat format) {
     _bluetooth = false;
     _format = format;
+    _bitrate = bitrate;
     _draw();
 }
 
 void BitrateWidget::setBluetoothInfo(const char* codec) {
-    _bluetooth = true;
     if (codec && !strcmp(codec, "aptX Adaptive")) codec = "aptX-AD";
-    snprintf(_btCodec, sizeof(_btCodec), "%s",
+    char newCodec[sizeof(_btCodec)];
+    snprintf(newCodec, sizeof(newCodec), "%s",
              codec && codec[0] && strcmp(codec, "unknown") ? codec : "---");
+    if (_bluetooth && !strcmp(newCodec, _btCodec)) return;
+
+    _bluetooth = true;
+    memcpy(_btCodec, newCodec, sizeof(_btCodec));
     _draw();
 }
 
@@ -107,11 +107,7 @@ void BitrateWidget::_draw() {
     _fgcolor = config.theme.bitrate;
     _bgcolor = config.theme.background;
 
-    if (!_bluetooth && (_format == BF_UNKNOWN || _bitrate == 0)) {
-        _clear();
-        // return;
-    }
-
+    // A sprite a teljes területet felülírja; törlés csak méret/forma váltásnál kell (_ensureSprite).
     const BitrateLayout layout = bitrateLayout(_box.dimension, config.store.nameday, _bluetooth);
     _ensureSprite(layout.width, layout.height);
     if (!_bluetooth) _applyFont();
@@ -306,7 +302,6 @@ void BitrateWidget::_clear() {
 }
 
 void BitrateWidget::refresh() {
-    _clear();
     _draw();
 }
 

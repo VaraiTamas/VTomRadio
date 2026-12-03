@@ -1502,18 +1502,10 @@ void Config::setScreensaverPlayingBlank(bool val) {
     display.putRequest(NEWMODE, PLAYER);
 }
 void Config::setSntpOne(const char* val) {
-    bool tzdone = false;
-    if (strlen(val) > 0 && strlen(store.sntp2) > 0) {
-        configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), val, store.sntp2);
-        tzdone = true;
-    } else if (strlen(val) > 0) {
-        configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), val);
-        tzdone = true;
-    }
-    if (tzdone) {
-        timekeeper.forceTimeSync = true;
-        saveValue(config.store.sntp1, val, 35);
-    }
+    if (strlen(val) == 0) return;
+    saveValue(config.store.sntp1, val, 35);
+    setTimeConf();
+    timekeeper.forceTimeSync = true;
 }
 void Config::setShowweather(bool val) {
     config.saveValue(&config.store.showweather, val);
@@ -1613,7 +1605,7 @@ void Config::resetSystem(const char* val, uint8_t clientId) {
         saveValue(store.sntp2, "time.google.com", 35);
         saveValue(&store.timeSyncInterval, (uint16_t)60);
         saveValue(&store.timeSyncIntervalRTC, (uint16_t)24);
-        configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1, store.sntp2);
+        setTimeConf();
         timekeeper.forceTimeSync = true;
         netserver.requestOnChange(GETTIMEZONE, clientId);
         return;
@@ -1735,7 +1727,7 @@ void Config::setDefaults() {
     store.yTouchMirroring = false;
 #endif
 
-    store.wifiMinRssi = -75;
+    store.wifiMinRssi = -80;
     store.btSourceLocalDac = 1;
     store.btAutoConnect = true;
     store.showSsid = true;
@@ -2226,12 +2218,79 @@ bool Config::saveWifi() {
     return true;
 }
 
-void Config::setTimeConf() {
-    if (strlen(store.sntp1) > 0 && strlen(store.sntp2) > 0) {
-        configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1, store.sntp2);
-    } else if (strlen(store.sntp1) > 0) {
-        configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1);
+// Az SNTP csak IP-címet kap, így soha nincs függő DNS-lekérdezése. Az Arduino core 3.3.7
+// hostByName()-ja TCPIP-zár nélkül törli a DNS-cache-t, és egy függő SNTP-lekérdezés
+// callbackje assertet okoz (espressif/arduino-esp32#13055).
+static constexpr uint32_t SNTP_RESOLVE_INTERVAL_MS = 6UL * 3600UL * 1000UL;
+static bool     sntpReady = false;
+static uint32_t sntpResolvedAt = 0;
+
+static bool resolveSntpHost(const char* host, char* out, size_t len) {
+    IPAddress ip;
+    if (!ip.fromString(host)) {
+        if (WiFi.status() != WL_CONNECTED || !WiFi.hostByName(host, ip)) return false;
     }
+    strlcpy(out, ip.toString().c_str(), len);
+    return true;
+}
+
+// Az esp32-hal-time.c setTimeZone() másolata (az a core-ban static).
+static void applyTimeZone(long gmtOffset, int daylight) {
+    const long offset = -gmtOffset;
+    char cst[21] = {0};
+    char cdt[21] = "DST";
+    char tz[41] = {0};
+    if (offset % 3600) {
+        snprintf(cst, sizeof(cst), "UTC%ld:%02u:%02u", offset / 3600, abs((offset % 3600) / 60), abs(offset % 60));
+    } else {
+        snprintf(cst, sizeof(cst), "UTC%ld", offset / 3600);
+    }
+    if (daylight != 3600) {
+        const long tzDst = offset - daylight;
+        if (tzDst % 3600) {
+            snprintf(cdt, sizeof(cdt), "DST%ld:%02u:%02u", tzDst / 3600, abs((tzDst % 3600) / 60), abs(tzDst % 60));
+        } else {
+            snprintf(cdt, sizeof(cdt), "DST%ld", tzDst / 3600);
+        }
+    }
+    snprintf(tz, sizeof(tz), "%s%s", cst, cdt);
+    setenv("TZ", tz, 1);
+    tzset();
+}
+
+void Config::setTimeConf() {
+    if (strlen(store.sntp1) == 0) return;
+
+    // Az lwIP csak a mutatót tárolja, ezért statikus, váltogatott pufferek kellenek.
+    static char addr[2][2][48];
+    static uint8_t active = 0;
+    const uint8_t next = active ^ 1;
+    const char* hosts[2] = {store.sntp1, store.sntp2};
+    const char* servers[2] = {nullptr, nullptr};
+    uint8_t count = 0;
+    for (const char* host : hosts) {
+        if (host[0] == '\0') continue;
+        if (resolveSntpHost(host, addr[next][count], sizeof(addr[next][count]))) {
+            servers[count] = addr[next][count];
+            count++;
+        }
+    }
+
+    const long gmtOffset = store.tzHour * 3600 + store.tzMin * 60;
+    const int daylight = getTimezoneOffset();
+    if (count == 0) {
+        applyTimeZone(gmtOffset, daylight); // nincs hálózat: az időzóna így is érvényes
+        return;
+    }
+    configTime(gmtOffset, daylight, servers[0], servers[1]);
+    active = next;
+    sntpReady = true;
+    sntpResolvedAt = millis();
+}
+
+void Config::ensureTimeConf() {
+    if (sntpReady && millis() - sntpResolvedAt < SNTP_RESOLVE_INTERVAL_MS) return;
+    setTimeConf();
 }
 
 bool Config::initNetwork() {

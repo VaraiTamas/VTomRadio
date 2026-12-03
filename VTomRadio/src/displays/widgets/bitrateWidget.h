@@ -19,8 +19,7 @@ class BitrateWidget : public Widget {
     using Widget::init;
 
     void init(BitrateBoxConfig boxconf, uint16_t fgcolor, uint16_t bgcolor);
-    void setBitrate(uint16_t bitrate);
-    void setFormat(BitrateFormat format);
+    void setInfo(BitrateFormat format, uint16_t bitrate);
     void setBluetoothInfo(const char* codec);
     void refresh();
 

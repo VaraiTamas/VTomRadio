@@ -128,6 +128,10 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a> 
 
+## v0.3.4
+- Bitrate widget villogás hibájának javítása.
+- Wi-Fi minimum jel erősség alapértelmezett értéke -80 dBm.
+- NTP -nevek feloldása javítva, így az SNTP-nek soha nincs függő DNS-lekérdezése.
 ## v0.3.3 (by Maciej Bednarski)
 - Új frissítési képernyő megjelenítése (webes panel /webboard vagy ArduinoOTA) esetén
 - RTC nélküli óra az időt a rendszerórából veszi.

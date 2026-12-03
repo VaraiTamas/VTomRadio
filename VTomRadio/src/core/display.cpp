@@ -753,10 +753,7 @@ void Display::loop() {
 
                         if (_bitrate) { _bitrate->setText(config.station.bitrate == 0 ? "" : buf); }
 
-                        if (_bitratewidget) {
-                            _bitratewidget->setFormat(config.configFmt);
-                            _bitratewidget->setBitrate(config.station.bitrate);
-                        }
+                        if (_bitratewidget) _bitratewidget->setInfo(config.configFmt, config.station.bitrate);
                     }
                 } break;
 

@@ -381,6 +381,9 @@ void audio_bitrate(const char *info) {
   if (br > 3000) {
     br = br / 1000;
   }
+  if (config.station.bitrate == br) {
+    return;
+  }
   config.station.bitrate = br;
   display.putRequest(DBITRATE);
   netserver.requestOnChange(BITRATE, 0);

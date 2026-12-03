@@ -1749,7 +1749,7 @@ function continueLoading(mode){
     const target = event.target;
     if(target && target.dataset && target.dataset.command==='wifiminrssi') {
       const value=Number(target.value);
-      target.value=Number.isFinite(value) ? Math.min(-50, Math.max(-95, Math.round(value))) : -75;
+      target.value=Number.isFinite(value) ? Math.min(-50, Math.max(-95, Math.round(value))) : -80;
       wsSend(`wifiminrssi=${target.value}`);
       return;
     }

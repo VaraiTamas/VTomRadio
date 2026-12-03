@@ -346,6 +346,7 @@ class Config {
     bool    initNetwork();
     bool    saveWifi();
     void    setTimeConf();
+    void    ensureTimeConf();
     bool    saveWifiCredentials(const char* post);
     bool    isSmartStartEnabled() const { return store.smartstart == 1; }
     void    setSmartStartEnabled(bool enabled);

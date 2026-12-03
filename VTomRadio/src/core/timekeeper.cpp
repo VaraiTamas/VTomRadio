@@ -418,6 +418,7 @@ void TimeKeeper::_upSDPos() {
 void TimeKeeper::timeTask() {
     static uint8_t tsFailCnt = 0;
     config.waitConnection();
+    config.ensureTimeConf();
     tm prevTime{};
     network_get_timeinfo_snapshot(&prevTime);
     tm syncedTime{};
