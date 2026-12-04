@@ -34,7 +34,10 @@ constexpr size_t m_frameSizeVORBIS = UINT16_MAX; // OGG length is normally 4080 
 constexpr size_t m_outbuffSize = 4608 * 2;
 constexpr size_t m_resamplesBuffSize = m_outbuffSize * 8; // SRmin: 6KHz -> SRmax: 48K
 
-constexpr size_t AUDIO_STACK_SIZE = 3500; // (MB) 3500 remains: 8192 was consuming RAM needed for HTTPS connections (with an lwIP fix))
+// (MB) 6144: with 3500 only ~300 B of stack was left (AAC/HLS), risk of a stack overflow and restart.
+// There is room for it now, because the TLS (https) buffers are in PSRAM (main.cpp, tlsCalloc).
+// Before: 3500, because 8192 was consuming RAM needed for HTTPS connections.
+constexpr size_t AUDIO_STACK_SIZE = 6144;
 
 // static allocations for Audio task
 StaticTask_t __attribute__((unused)) xAudioTaskBuffer;
