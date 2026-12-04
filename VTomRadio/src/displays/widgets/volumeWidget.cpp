@@ -2,6 +2,7 @@
 #    include "../display_select.h"
 #    include "volumeWidget.h"
 #    include "../../core/fonts.h"
+#    include "../../core/player.h" // (MB) isMuted()
 
 /*-------------------------------------- VolumeWidget ------------------------------------------*/
 VolumeWidget::VolumeWidget(yoDisplay* dsp, const VolumeWidgetConfig& conf) : _dsp(dsp), _spr(dsp) {
@@ -22,9 +23,11 @@ VolumeWidget::VolumeWidget(yoDisplay* dsp, const VolumeWidgetConfig& conf) : _ds
 
 void VolumeWidget::setVolume(uint8_t vol) {
     if (vol > _conf.segments) vol = _conf.segments;
-    if (vol == _volume) return;
+    const bool muted = player.isMuted(); // (MB)
+    if (vol == _volume && muted == _muted) return;
 
     _volume = vol;
+    _muted = muted;
     _draw();
 }
 
@@ -93,6 +96,13 @@ void VolumeWidget::_drawIcon(int startX) {
     _spr.drawLine(hornX_start, hornY_top_start, hornX_end, hornY_top_end, c);       // Tölcsér felső
     _spr.drawLine(hornX_start, hornY_bottom_start, hornX_end, hornY_bottom_end, c); // Tölcsér alsó
     _spr.drawLine(hornX_end, hornY_top_end, hornX_end, hornY_bottom_end, c);        // Tölcsér záró
+
+    // (MB) Mute: diagonal line across the speaker icon (3 px wide, vol_high color)
+    if (_muted) {
+        uint16_t m = config.theme.vol_high;
+        int x0 = startX - 1, y0 = y - 1, x1 = hornX_end + 1, y1 = y + _conf.iconH;
+        for (int d = -1; d <= 1; d++) _spr.drawLine(x0 + d, y0, x1 + d, y1, m);
+    }
 }
 
 // ---------------- SEGMENTS ----------------

@@ -34,6 +34,7 @@ class Player : public Audio {
 private:
   uint32_t _volTicks; /* delayed volume save  */
   bool _volTimer;     /* delayed volume save  */
+  uint8_t _muteVol = 0; /* (MB) volume before mute, 0 = not muted */
   uint32_t    _resumeFilePos;
   plStatus_e _status;
   //char        _plError[PLERR_LN];
@@ -87,6 +88,8 @@ public:
   void toggle();
   void stepVol(bool up);
   void setVol(uint8_t volume);
+  void toggleMute(); /* (MB) IR mute / unmute */
+  bool isMuted();    /* (MB) muted with the MUTE button */
   uint8_t volToI2S(uint8_t volume);
   void setVolumeCurveDbLut(const float *dbValues, size_t count);
   void setVolumeCurveDbPoint(uint8_t index, float dbValue);
