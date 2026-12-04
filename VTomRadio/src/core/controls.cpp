@@ -599,6 +599,16 @@ void irLoop() {
                         }
                         case IR_MENU: display.putRequest(NEWMODE, MENU); break;
                         case IR_SRC: display.putRequest(NEWMODE, INPUTSELECT); break;
+                        case IR_MUTE: { // (MB) mute / unmute
+                            if (display.mode() == NUMBERS) {
+                                display.numOfNextStation = 0;
+                            }
+#if !defined(DUMMYDISPLAY)
+                            display.putRequest(NEWMODE, VOL);
+#endif
+                            player.toggleMute();
+                            break;
+                        }
                         case IR_0: {
                             irNumber(0);
                             break;
