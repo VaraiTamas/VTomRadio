@@ -378,6 +378,14 @@ void Player::loop() {
   }
   Audio::loop();
 
+  if (connectGaveUp()) {  // the audio library gave up reconnecting: stop with a message instead of hanging in "playing"
+    if (_status == PLAYING) {
+      Serial.printf("##ERROR#:\tStation not responding: %.128s\n", config.station.url);
+      setError("Station not responding");
+      _stop(true);
+    }
+  }
+
 #ifdef USE_SD
 if (
   config.getMode() == PM_SDCARD &&
