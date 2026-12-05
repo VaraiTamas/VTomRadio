@@ -189,6 +189,13 @@ class Audio {
     Audio(uint8_t i2sPort = I2S_NUM_0);
     ~Audio();
     std::mutex mutex_info; // mutex_info as member
+    // Connection budget: internal reconnects (timeouts, redirects, 403 retry, stream lost) share one limit per station start.
+    // Returns true once after the library gave up, so the player can stop and show an error.
+    bool connectGaveUp() {
+        bool r = m_f_connGaveUp;
+        m_f_connGaveUp = false;
+        return r;
+    }
 
     // callbacks ---------------------------------------------------------
     typedef enum {
@@ -613,6 +620,14 @@ class Audio {
     audiolib::tspp_t       m_tspp;
     audiolib::pwst_t       m_pwst;
     audiolib::gchs_t       m_gchs;
+    // connection budget (see connectGaveUp())
+    static constexpr uint8_t MAX_CONNECT_ATTEMPTS = 6; // per station start, reset when the stream is ready
+    uint8_t                m_connAttempts = 0;
+    bool                   m_f_internalConnect = false;
+    volatile bool          m_f_connGaveUp = false;
+    bool                   retryConnect(const char* host);
+    bool                   countConnectAttempt();
+    void                   giveUpConnecting();
     // (MB) ICY metadata self-repair: a station to which we connect without a "Range" header (see connecttohost/readMetadata)
     char                   m_mbNoRangeHost[256] = {0};
     bool                   m_mbRetryNoRange = false;

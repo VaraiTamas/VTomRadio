@@ -831,6 +831,11 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
 
     c_host.trim();
 
+    if (!m_f_internalConnect) { // a new station from outside: fresh connection budget
+        m_connAttempts = 1;
+        m_f_connGaveUp = false;
+    }
+
     if (c_host.strlen() < 8) {
         AUDIO_LOG_ERROR("Hostaddress is too short");
         stopSong();
@@ -955,6 +960,35 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
     return res;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+// Connection budget: every internal reconnect or redirect counts. Without a limit some servers kept the radio in an endless
+// loop (redirect -> 403 -> retry -> redirect ...), each round a blocking TLS handshake in the loop task, so the radio stopped
+// reacting to buttons and the web UI while showing "playing".
+bool Audio::countConnectAttempt() {
+    if (m_connAttempts >= MAX_CONNECT_ATTEMPTS) {
+        giveUpConnecting();
+        return false;
+    }
+    m_connAttempts++;
+    return true;
+}
+
+bool Audio::retryConnect(const char* host) {
+    if (!countConnectAttempt()) return false;
+    m_f_internalConnect = true;
+    bool res = connecttohost(host);
+    m_f_internalConnect = false;
+    if (!res) giveUpConnecting(); // nothing would retry after a failed connect, the player would stay in "playing" forever
+    return res;
+}
+
+void Audio::giveUpConnecting() {
+    AUDIO_LOG_ERROR("no working connection after {} attempts, giving up", m_connAttempts);
+    m_connAttempts = 0;
+    stopSong();
+    m_dataMode = AUDIO_NONE;
+    m_f_connGaveUp = true;
+}
+// —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 bool Audio::httpPrint(const char* host) {
 
     ps_ptr<char> c_host = host; // copy of host
@@ -3598,7 +3632,7 @@ void Audio::loop() {
     if (m_mbRetryNoRange) { // (MB) ICY metadata shifted -> reconnect without "Range"
         m_mbRetryNoRange = false;
         AUDIO_LOG_WARN("ICY metadata misaligned, reconnecting without Range");
-        connecttohost(m_mbNoRangeHost);
+        retryConnect(m_mbNoRangeHost);
         return;
     }
 
@@ -3616,7 +3650,11 @@ void Audio::loop() {
                         const char* retryHost = m_currentHost.valid() ? m_currentHost.get() : m_lastHost.get();
                         m_f_timeout = false;
                         m_lVar.count++;
-                        connecttohost(retryHost);
+                        retryConnect(retryHost);
+                    } else if (m_f_timeout) { // 3 attempts failed: give up instead of waiting for the header forever
+                        m_f_timeout = false;
+                        m_lVar.count = 0;
+                        giveUpConnecting();
                     }
                 } else {
                     m_lVar.count = 0;
@@ -4509,7 +4547,8 @@ void Audio::processWebStream() {
     // start audio decoding - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if (((InBuff.bufferFilled() > m_pwst.maxFrameSize) || (m_f_allDataReceived)) && !m_f_stream) { // waiting for buffer filled
         info(*this, evt_info, "stream ready");
-        m_f_stream = true; // ready to play the audio data
+        m_f_stream = true;  // ready to play the audio data
+        m_connAttempts = 0; // the connection works: later reconnects (e.g. stream lost) get a fresh budget
     }
 
     if (m_f_eof) {
@@ -5006,7 +5045,18 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
     uint16_t pos = 0;
 
     while (true) { // read the header first and store it in m_httpRespHdrBuff
-        if (m_client->available()) { m_httpRespHdrBuff[pos++] = audioFileRead(); }
+        if (m_client->available()) {
+            m_httpRespHdrBuff[pos++] = audioFileRead();
+        } else { // (MB) nothing yet: do not spin (it starved loopTask: encoder, IR, web), fail fast if the server hung up
+            if (!m_client->connected()) {
+                AUDIO_LOG_ERROR("server closed the connection without a response");
+                m_f_timeout = true;
+                m_phreh.f_time = false;
+                m_client->stop();
+                return false;
+            }
+            vTaskDelay(5); // the 5 s timeout below still applies
+        }
         if (m_httpRespHdrBuff.ends_with("\r\n\r\n")) break;
         if (m_httpRespHdrBuff.ends_with("\n\n")) break;
         if (pos == m_httpRespHdrBuff.size()) {
@@ -5098,7 +5148,7 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
             if (sc == 403 && !m_f_alt_user_agent) { // HTTP/1.1 403 Forbidden
                 m_f_alt_user_agent = true;
                 AUDIO_LOG_WARN("403 Forbidden, test alternative user agent");
-                connecttohost(m_lastHost.c_get());
+                retryConnect(m_lastHost.c_get());
                 return true;
             }
             m_f_alt_user_agent = false;
@@ -5135,12 +5185,14 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
                                 //    m_lastHost.assign(c_host);
                                 m_f_m3u8data = true;
                             }
+                            if (!countConnectAttempt()) return false; // redirect loop
                             httpPrint(c_host);
                             while (m_client->available()) audioFileRead(); // empty client buffer
                             return true;
                         }
                     }
                     info(*this, evt_info, "redirect to new host \"{}\"", c_host);
+                    if (!countConnectAttempt()) return false; // redirect loop
                     httpPrint(c_host);
                     return true;
                 }
@@ -7539,7 +7591,7 @@ boolean Audio::streamDetection(uint32_t bytesAvail) {
     // if no audio data is received within 10 seconds, a new connection attempt is started.
     if (m_sdet.cnt_lost == 5) {
         info(*this, evt_info, "Stream lost");
-        connecttohost(m_lastHost.get());
+        retryConnect(m_lastHost.get());
         m_sdet.cnt_slow = 0;
         m_sdet.cnt_lost = 0;
         return false;
