@@ -143,7 +143,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 
 /*----- Ezzel a beállítással a teljes időjárás jelentés megjelenik. -----*/
 /*----- With this setting, the full weather report is displayed. -----*/
- #define EXT_WEATHER  true
+// #define EXT_WEATHER  true
 
 /*----- Ezzel a beállítással a szél sebessége km/h lesz. -----*/
 /*----- With this setting, the wind speed will be km/h. -----*/
