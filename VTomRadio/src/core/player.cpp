@@ -221,8 +221,10 @@ void Player::loop() {
   }
   playerRequestParams_t requestP;
   if (xQueueReceive(playerQueue, &requestP, isRunning() ? PL_QUEUE_TICKS : PL_QUEUE_TICKS_ST)) {
+    continueConnectBudget(requestP.type == PR_RESTART);
     switch (requestP.type) {
       case PR_STOP: _stop(); break;
+      case PR_RESTART:
       case PR_PLAY:
       {
 #ifdef USE_BLUETOOTH
@@ -375,8 +377,17 @@ void Player::loop() {
       }
       default: break;
     }
+    continueConnectBudget(false);
   }
   Audio::loop();
+
+  if (connectGaveUp()) {  // the audio library gave up reconnecting: stop with a message instead of hanging in "playing"
+    if (_status == PLAYING) {
+      Serial.printf("##ERROR#:\tStation not responding: %.128s\n", config.station.url);
+      setError("Station not responding");
+      _stop(true);
+    }
+  }
 
 #ifdef USE_SD
 if (
@@ -484,9 +495,14 @@ void Player::_play(uint16_t stationId) {
     if (player_on_start_play) player_on_start_play();
     pm.on_start_play();
   } else {
-    Serial.printf("##ERROR#:\tError connecting to %.128s\n", config.station.url);
-    snprintf(config.tmpBuf, sizeof(config.tmpBuf), "Error connecting to %.128s", config.station.url);
-    setError();
+    if (connectGaveUp()) {  // automatic restart, but the station's connection budget is used up
+      Serial.printf("##ERROR#:\tStation not responding: %.128s\n", config.station.url);
+      setError("Station not responding");
+    } else {
+      Serial.printf("##ERROR#:\tError connecting to %.128s\n", config.station.url);
+      snprintf(config.tmpBuf, sizeof(config.tmpBuf), "Error connecting to %.128s", config.station.url);
+      setError();
+    }
     _stop(true);
   }
 }
