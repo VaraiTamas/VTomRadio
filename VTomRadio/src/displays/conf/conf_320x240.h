@@ -83,6 +83,11 @@ const textBoxConfig updPctConf    PROGMEM = {TFT_FRAMEWDT, 132, MAX_WIDTH, 44, 3
 const textBoxConfig updWarnConf   PROGMEM = {30, 186, 260, 36, 18, WA_CENTER, 2, 6, true, 0, 0};                  // warning in a frame
 /* {{ left, top, fontsize, align }, width, height, outlined } */
 const FillConfig    updBarConf    PROGMEM = {{24, 94, 0, WA_LEFT}, 272, 26, true};                                // progress bar
+/* (MB) Low audio buffer "!": white square on the right, at the middle height of the VU meter
+   (VU: top 189, height 5+4+5 = 14, middle 196). Right edge in line with the Wi-Fi icon (312). */
+#define BUFWARN_SIZE 12
+#define BUFWARN_LEFT (312 - BUFWARN_SIZE)
+#define BUFWARN_TOP  (196 - BUFWARN_SIZE / 2)
 
 /* STRINGS  */
 const char numtxtFmt[]  PROGMEM = "%d";

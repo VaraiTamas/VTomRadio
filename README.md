@@ -128,9 +128,20 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a>  
 
+## v0.3.6
+- TLS pufferek a PSRAM-ban kerülnek, ha van lehetőség. https kapcsolat esetén a memóriahatékonyság javul. (by Maciej Bednarski)
+- Audio task stack 6144 a 3500 helyett. Most mivel a TLS pufferek a PSRAM-ban vannak, így van lehetőség a növelésre. (by Maciej Bednarski)
+- Új IR gomb IR_MUTE(azonosító: 21). Az IR rögzítőben a POWER melletti üres helyen található, így a többi gombhoz hasonlóan betanítható. (by Maciej Bednarski)
+Első megnyomás: a hangerő tárolásra kerül és 0-ra állítódik. Második megnyomás: a tárolt hangerő visszaáll. A normál hangerő-változtatás (IR, kódoló, web) szintén befejezi a némítást.
+A némított 0 nem kerül mentésre az EEPROM-ba, így kikapcsolás után a rádió normál hangerővel indul újra.
+Némítás közben a lábléc hangerő widgetjében a hangszóró ikon át van húzva (a vol_hightéma színében), így egyértelmű, hogy némítva van, és nem csak 0 a hangerő.
+- Egyes állomásszerverek nem válaszolnak, vagy hibás átirányítási ciklusba kerülnek, ami folyamatos újracsatlakozást és hangtalan lejátszást okozhat. (by Maciej Bednarski)
+   - Közös, 6 próbálkozásos újracsatlakozási keret, amely a sikeres streamindításkor visszaáll.
+   - A keret kimerülésekor „Állomás nem válaszol” hibaüzenet jelenik meg.
+   - A fejlécvárakozás késleltetés nélküli ciklus helyett szabályozottan működik, és a kapcsolat lezárásakor azonnal megszakad.
+- A CLOCK TTS egyes esetekben újraindulást okozott hiba javítása.
 ## v0.3.5   
-- Időjárás átállítása OpenWeatherMap -ről Open-Meteo -ra 
-
+- Időjárás átállítása OpenWeatherMap -ről Open-Meteo -ra    
 Az OpenWeatherMap regisztrációt és API-kulcsot igényelt. Az Open-Meteo kulcs nélkül, sima HTTP-n elérhető, így a felhasználónak nem kell semmit beállítania a koordinátákon kívül.
 ## v0.3.4
 - Bitrate widget villogás hibájának javítása.

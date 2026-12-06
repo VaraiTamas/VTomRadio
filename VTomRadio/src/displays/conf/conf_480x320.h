@@ -59,7 +59,7 @@ const NamedayWidgetConfig namedayConf    PROGMEM = { TFT_FRAMEWDT, 180, 140, 45,
 const VolumeWidgetConfig volConf PROGMEM = {180, 288, 90, 25, 21, 2, 1, 8, 10, 14, 4, 1};
 
 // left, top, width, height, image1, image2, image3, image4
-const WifiWidgetConfig wifiConf PROGMEM = {440, 288, 30, 25, "/images/wifi_1_30x25.png", "/images/wifi_2_30x25.png", "/images/wifi_3_30x25.png", "/images/wifi_4_30x25.png"};
+const WifiWidgetConfig wifiConf PROGMEM = {442, 288, 30, 25, "/images/wifi_1_30x25.png", "/images/wifi_2_30x25.png", "/images/wifi_3_30x25.png", "/images/wifi_4_30x25.png"};
 const BtWidgetConfig btConf     PROGMEM = {408, 288, 30, 25};
 
 //left, top, textsize, align, border, radius, fill, paddingX, paddingY, dimension

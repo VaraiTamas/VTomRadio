@@ -89,25 +89,6 @@ void setupOTA() {
 }
 #endif
 
-static TaskHandle_t clockTtsTaskHandle = nullptr;
-
-static void clockTtsTask(void* /*param*/) {
-    while (true) {
-        clock_tts_loop();
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
-}
-
-static void startClockTtsTask() {
-    if (clockTtsTaskHandle != nullptr) return;
-#if CONFIG_FREERTOS_UNICORE
-    constexpr BaseType_t targetCore = 0;
-#else
-    constexpr BaseType_t targetCore = 1;
-#endif
-    xTaskCreatePinnedToCore(clockTtsTask, "clock_tts", 4096, nullptr, 1, &clockTtsTaskHandle, targetCore);
-}
-
 static void hideDisplayBacklight() {
 #if BRIGHTNESS_PIN != 255
     display.setBrightnessPercent(0);
@@ -229,7 +210,6 @@ void setup() {
     if (config.getMode() == PM_SDCARD) player.initHeaders(config.station.url);
     player.lockOutput = false;
     clock_tts_setup();
-    startClockTtsTask();
     // Smart Start: only mark the intent to start playback, actual start happens in the loop.
     if (config.isSmartStartEnabled()
 #ifdef USE_BLUETOOTH
@@ -260,6 +240,12 @@ void loop() {
         player.loop();
     }
 #endif
+    // Must run in the same task as player.loop(): connecttospeech() replaces the audio client's socket.
+    static uint32_t lastClockTtsMs = 0;
+    if (millis() - lastClockTtsMs >= 100) {
+        lastClockTtsMs = millis();
+        clock_tts_loop();
+    }
     loopControls();
 #ifdef NETSERVER_LOOP1
     netserver.loop();

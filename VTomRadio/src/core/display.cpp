@@ -977,6 +977,13 @@ void Display::_bufWarning() {
         station = config.lastStation();
         armed = shown = false;
     }
+    if (config.isClockTTS) {
+        // clock TTS: the short speech stream and the station resume refill the buffer from zero, so hide the "!"
+        // and re-arm it only after the buffer has filled up again
+        armed = shown = false;
+        _bufwarn->setShown(false);
+        return;
+    }
     if (!player.isRunning()) {
         // stopped or reconnecting: show nothing, but remember that this station was "armed"
         _bufwarn->setShown(false);
