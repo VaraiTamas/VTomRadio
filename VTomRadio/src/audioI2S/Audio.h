@@ -189,13 +189,16 @@ class Audio {
     Audio(uint8_t i2sPort = I2S_NUM_0);
     ~Audio();
     std::mutex mutex_info; // mutex_info as member
-    // Connection budget: internal reconnects (timeouts, redirects, 403 retry, stream lost) share one limit per station start.
+    // Connection budget: internal reconnects (timeouts, redirects, 403 retry, stream lost, HLS reload) share one limit per station start.
     // Returns true once after the library gave up, so the player can stop and show an error.
     bool connectGaveUp() {
         bool r = m_f_connGaveUp;
         m_f_connGaveUp = false;
         return r;
     }
+    // While on, connecttohost() is an automatic restart of the same station (stall watchdog): it uses up the current budget
+    // instead of starting a new one.
+    void continueConnectBudget(bool on) { m_f_continueConnBudget = on; }
 
     // callbacks ---------------------------------------------------------
     typedef enum {
@@ -621,9 +624,10 @@ class Audio {
     audiolib::pwst_t       m_pwst;
     audiolib::gchs_t       m_gchs;
     // connection budget (see connectGaveUp())
-    static constexpr uint8_t MAX_CONNECT_ATTEMPTS = 6; // per station start, reset when the stream is ready
+    static constexpr uint8_t MAX_CONNECT_ATTEMPTS = 6; // per station start, reset when the stream is ready or an HLS segment arrived
     uint8_t                m_connAttempts = 0;
     bool                   m_f_internalConnect = false;
+    bool                   m_f_continueConnBudget = false;
     volatile bool          m_f_connGaveUp = false;
     bool                   retryConnect(const char* host);
     bool                   countConnectAttempt();

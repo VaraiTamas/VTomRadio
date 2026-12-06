@@ -18,7 +18,8 @@ enum playerRequestType_e : uint8_t {
   PR_VUTONUS = 7,
   PR_BURL = 8,
   PR_TOGGLE = 9,
-  PR_URL = 10
+  PR_URL = 10,
+  PR_RESTART = 11  // automatic restart of the current station (stall watchdog): continues its connection budget
 };
 struct playerRequestParams_t {
   playerRequestType_e type;

@@ -256,7 +256,7 @@ bool TimeKeeper::loop1() { // core1 (player)
                     _lastRestart = currentTime;
                     if (_restartBackoffMs < 60000) { _restartBackoffMs = min<uint32_t>(_restartBackoffMs * 2, 60000); }
                     player.sendCommand({PR_STOP, 0});
-                    player.sendCommand({PR_PLAY, config.lastStation()});
+                    player.sendCommand({PR_RESTART, config.lastStation()});
                     _stallSince = 0;
                 }
             }
