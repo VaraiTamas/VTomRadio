@@ -105,7 +105,7 @@ const char weatherFmt[] PROGMEM = "%s \007 %.1f°C \007 %d hPa \007 %d%% RH";
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[]  PROGMEM = "pl";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"bezchmurnie", "głównie bezchmurnie", "częściowe zachmurzenie", "pochmurno", "mgła", "mżawka", "marznąca mżawka", "słaby deszcz", "deszcz", "silny deszcz", "marznący deszcz", "słabe opady śniegu", "opady śniegu", "silne opady śniegu", "ziarna śniegu", "przelotny deszcz", "przelotny śnieg", "burza", "burza z gradem"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Stacje";
 const char const_InputSelect[] PROGMEM = "Wybór źródła";

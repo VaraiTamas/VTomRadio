@@ -7,7 +7,7 @@ const options = fs.readFileSync(path.join(__dirname, '..', 'www_work', 'options.
 const toggle = options.match(/<div class="checkbox" id="showssid" data-command="([^"]+)">([\s\S]*?)<\/div>\s*([^<]+)/);
 assert(toggle, 'SSID switch must be present in system settings');
 assert.strictEqual(toggle[1], 'showssid');
-assert(toggle[3].includes('Show SSID in IP box'));
+assert(toggle[3].includes('SSID Info'));
 assert(!options.includes('id="rssiastext"'), 'The replaced RSSI switch must not be shown');
 
 class Element {

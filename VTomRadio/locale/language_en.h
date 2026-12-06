@@ -90,7 +90,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 pressure: %d hPa \007 humidi
   #endif
 #endif
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[] PROGMEM = "en";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"clear sky", "mainly clear", "partly cloudy", "overcast", "fog", "drizzle", "freezing drizzle", "light rain", "rain", "heavy rain", "freezing rain", "light snow", "snow", "heavy snow", "snow grains", "rain showers", "snow showers", "thunderstorm", "thunderstorm with hail"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Stations";
 const char const_InputSelect[] PROGMEM = "Input select";

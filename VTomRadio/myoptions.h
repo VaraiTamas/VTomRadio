@@ -114,9 +114,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 //#define ENC2_HALFQUARD       true
 
 /*----- CLOCK MODUL RTC DS3132 -----*/
-#define RTC_SDA			     8
-#define RTC_SCL			     9
-#define RTC_MODULE DS3231
+//#define RTC_SDA			     8
+//#define RTC_SCL			     9
+//#define RTC_MODULE DS3231
 
 /*----- REMOTE CONTROL INFRARED RECEIVER -----*/
 /*----- Alvásból ébresztéshez a GPIO 2 -őt kell használni -----*/

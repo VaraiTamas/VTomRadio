@@ -91,7 +91,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 притисок: %d hPa \00
   #endif
 #endif
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[] PROGMEM = "mk";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"ведро", "претежно ведро", "делумно облачно", "облачно", "магла", "ромолење", "ледено ромолење", "слаб дожд", "дожд", "силен дожд", "ледан дожд", "слаб снег", "снег", "силен снег", "снежни зрнца", "пороен дожд", "снежни врнежи", "грмотевица", "грмотевица со град"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Станици";
 const char const_InputSelect[] PROGMEM = "Избор на влез";

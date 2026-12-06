@@ -182,7 +182,7 @@ struct config_t {
     bool     showweather;
     char     weatherlat[10];
     char     weatherlon[10];
-    char     weatherkey[WEATHERKEY_LENGTH];
+    char     weatherkey[WEATHERKEY_LENGTH]; // unused since the switch to Open-Meteo; kept to preserve the EEPROM layout
     bool     vuPeak;
     uint16_t lastSdStation;
     bool     sdsnuffle;
@@ -415,7 +415,9 @@ class Config {
     void     setScreensaverPlayingBlank(bool val);
     void     setSntpOne(const char* val);
     void     setShowweather(bool val);
-    void     setWeatherKey(const char* val);
+    bool     setWeatherLat(const char* val);
+    bool     setWeatherLon(const char* val);
+    void     refreshWeather();
     void     setSDpos(uint32_t val);
 #if IR_PIN != 255
     void setIrBtn(int val);
@@ -466,6 +468,7 @@ class Config {
     void        _initHW();
     bool        _isFSempty();
     void        _setDefaultTheme();
+    bool        _saveWeatherCoordinate(char* field, const char* val, uint8_t limit);
     uint16_t    _randomStation() {
         randomSeed(esp_random() ^ millis());
         uint16_t station = random(1, store.countStation);

@@ -91,7 +91,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 'presion': %d hPa \007 humed
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[]  PROGMEM = "en";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"cielo despejado", "mayormente despejado", "parcialmente nublado", "nublado", "niebla", "llovizna", "llovizna helada", "lluvia ligera", "lluvia", "lluvia fuerte", "lluvia helada", "nevada ligera", "nevada", "nevada fuerte", "granos de nieve", "chubascos", "chubascos de nieve", "tormenta", "tormenta con granizo"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Emisoras";
 const char const_InputSelect[] PROGMEM = "Seleccionar fuente";

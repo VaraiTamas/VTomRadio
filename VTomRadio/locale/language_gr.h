@@ -92,7 +92,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 Πίεση: %d hPa \007 Υγ
   #endif
 #endif
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[] PROGMEM = "el";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"καθαρός ουρανός", "κυρίως αίθριος", "μερικώς νεφελώδης", "συννεφιά", "ομίχλη", "ψιχάλα", "παγωμένη ψιχάλα", "ασθενής βροχή", "βροχή", "ισχυρή βροχή", "παγωμένη βροχή", "ασθενής χιονόπτωση", "χιονόπτωση", "έντονη χιονόπτωση", "κόκκοι χιονιού", "μπόρες", "χιονοπτώσεις", "καταιγίδα", "καταιγίδα με χαλάζι"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Σταθμοί";
 const char const_InputSelect[] PROGMEM = "Επιλογή πηγής";

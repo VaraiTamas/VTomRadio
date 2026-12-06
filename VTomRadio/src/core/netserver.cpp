@@ -1394,8 +1394,8 @@ void NetServer::processQueue() {
       }
       case GETWEATHER:
         sprintf(
-          wsBuf, "{\"wen\":%d,\"wlat\":\"%s\",\"wlon\":\"%s\",\"wkey\":\"%s\",\"wint\":%d}", config.store.showweather, config.store.weatherlat,
-          config.store.weatherlon, config.store.weatherkey, config.store.weatherSyncInterval
+          wsBuf, "{\"wen\":%d,\"wlat\":\"%s\",\"wlon\":\"%s\",\"wint\":%d}", config.store.showweather, config.store.weatherlat,
+          config.store.weatherlon, config.store.weatherSyncInterval
         );
         break;
       case GETCONTROLS:

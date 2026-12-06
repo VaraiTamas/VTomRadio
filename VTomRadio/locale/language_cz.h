@@ -92,7 +92,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 Tlak: %d hPa \007 Vlhkost: %
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[]  PROGMEM = "cz";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"jasno", "převážně jasno", "polojasno", "zataženo", "mlha", "mrholení", "namrzající mrholení", "slabý déšť", "déšť", "silný déšť", "namrzající déšť", "slabé sněžení", "sněžení", "silné sněžení", "sněhová zrna", "dešťové přeháňky", "sněhové přeháňky", "bouřka", "bouřka s kroupami"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Stanice";
 const char const_InputSelect[] PROGMEM = "Výběr zdroje";

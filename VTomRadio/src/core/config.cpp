@@ -10,6 +10,7 @@
 #include "rtcsupport.h"
 #include "i2c_bus_config.h"
 #include "bt_pcm_gain.h"
+#include "weather_coord.h"
 #ifdef USE_BLUETOOTH
 #include "bluetooth.h"
 #endif
@@ -1512,10 +1513,20 @@ void Config::setShowweather(bool val) {
     timekeeper.forceWeather = true;
     display.putRequest(SHOWWEATHER);
 }
-void Config::setWeatherKey(const char* val) {
-    saveValue(store.weatherkey, val, WEATHERKEY_LENGTH);
-    display.putRequest(NEWMODE, CLEAR);
-    display.putRequest(NEWMODE, PLAYER);
+bool Config::_saveWeatherCoordinate(char* field, const char* val, uint8_t limit) {
+    char normalized[sizeof(store.weatherlat)] = {};
+    if (!weather_coord::normalize(val, limit, normalized, sizeof(normalized))) {
+        log_w("Invalid weather coordinate: %s", val);
+        return false;
+    }
+    saveValue(field, normalized, sizeof(normalized));
+    return true;
+}
+bool Config::setWeatherLat(const char* val) { return _saveWeatherCoordinate(store.weatherlat, val, 90); }
+bool Config::setWeatherLon(const char* val) { return _saveWeatherCoordinate(store.weatherlon, val, 180); }
+// The web Apply button sends lat and lon and then this command, so refetch even when nothing changed.
+void Config::refreshWeather() {
+    timekeeper.forceWeather = true;
 }
 
 #if IR_PIN != 255
@@ -1614,11 +1625,13 @@ void Config::resetSystem(const char* val, uint8_t clientId) {
         saveValue(&store.showweather, false, false);
         saveValue(store.weatherlat, "46.3873", 10, false);
         saveValue(store.weatherlon, "18.1513", 10, false);
-        saveValue(store.weatherkey, "", WEATHERKEY_LENGTH);
-        saveValue(&store.weatherSyncInterval, (uint16_t)30);
+        saveValue(store.weatherkey, "", WEATHERKEY_LENGTH, false);
+        saveValue(&store.weatherSyncInterval, (uint16_t)30, false);
+        if (!EEPROM.commit()) { log_e("Failed to save weather settings"); }
         // network.trueWeather=false;
         display.putRequest(NEWMODE, CLEAR);
         display.putRequest(NEWMODE, PLAYER);
+        display.putRequest(SHOWWEATHER);
         netserver.requestOnChange(GETWEATHER, clientId);
         return;
     }
@@ -2241,14 +2254,14 @@ static void applyTimeZone(long gmtOffset, int daylight) {
     char cdt[21] = "DST";
     char tz[41] = {0};
     if (offset % 3600) {
-        snprintf(cst, sizeof(cst), "UTC%ld:%02u:%02u", offset / 3600, abs((offset % 3600) / 60), abs(offset % 60));
+        snprintf(cst, sizeof(cst), "UTC%ld:%02ld:%02ld", offset / 3600, labs((offset % 3600) / 60), labs(offset % 60));
     } else {
         snprintf(cst, sizeof(cst), "UTC%ld", offset / 3600);
     }
     if (daylight != 3600) {
         const long tzDst = offset - daylight;
         if (tzDst % 3600) {
-            snprintf(cdt, sizeof(cdt), "DST%ld:%02u:%02u", tzDst / 3600, abs((tzDst % 3600) / 60), abs(tzDst % 60));
+            snprintf(cdt, sizeof(cdt), "DST%ld:%02ld:%02ld", tzDst / 3600, labs((tzDst % 3600) / 60), labs(tzDst % 60));
         } else {
             snprintf(cdt, sizeof(cdt), "DST%ld", tzDst / 3600);
         }

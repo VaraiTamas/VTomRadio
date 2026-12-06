@@ -92,7 +92,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 давление: %d hPa \00
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[]  PROGMEM = "ru";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"ясно", "преимущественно ясно", "переменная облачность", "пасмурно", "туман", "морось", "ледяная морось", "небольшой дождь", "дождь", "сильный дождь", "ледяной дождь", "небольшой снег", "снег", "сильный снег", "снежная крупа", "ливни", "снегопады", "гроза", "гроза с градом"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Станции";
 const char const_InputSelect[] PROGMEM = "Выбор источника";

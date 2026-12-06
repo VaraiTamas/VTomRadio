@@ -560,16 +560,10 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         display.putRequest(NEWIP);
         return true;
     }
-    if (strEquals(command, "lat")) {
-        config.saveValue(config.store.weatherlat, value, 10, false);
-        return true;
-    }
-    if (strEquals(command, "lon")) {
-        config.saveValue(config.store.weatherlon, value, 10, false);
-        return true;
-    }
-    if (strEquals(command, "key")) {
-        config.setWeatherKey(value);
+    if (strEquals(command, "lat")) return config.setWeatherLat(value);
+    if (strEquals(command, "lon")) return config.setWeatherLon(value);
+    if (strEquals(command, "applyweather")) {
+        config.refreshWeather();
         return true;
     }
     if (strEquals(command, "wint")) {

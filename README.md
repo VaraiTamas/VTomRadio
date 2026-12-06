@@ -126,8 +126,12 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
 ### Ha támogatni szeretnéd a munkámat itt meghívhatsz egy kávéra!!!     
 <a href="https://buymeacoffee.com/vtom">
     <img src="images/buymeacoffee.png" width="200">
-</a> 
+</a>  
 
+## v0.3.5   
+- Időjárás átállítása OpenWeatherMap -ről Open-Meteo -ra 
+
+Az OpenWeatherMap regisztrációt és API-kulcsot igényelt. Az Open-Meteo kulcs nélkül, sima HTTP-n elérhető, így a felhasználónak nem kell semmit beállítania a koordinátákon kívül.
 ## v0.3.4
 - Bitrate widget villogás hibájának javítása.
 - Wi-Fi minimum jel erősség alapértelmezett értéke -80 dBm.

@@ -784,13 +784,15 @@ void Display::loop() {
                 case SWITCHVUMODE: applyVuModeChange(); break;
 
                 case SHOWWEATHER:
-                    if (_weather) { _weather->lock(!config.store.showweather); }
+                    if (_weather) {
+                        // Clear the old text before unlocking, otherwise the last forecast flashes up until the fresh one arrives.
+                        if (config.store.showweather) { _weather->setText(LANG::const_getWeather); }
+                        _weather->lock(!config.store.showweather);
+                    }
                     if (!config.store.showweather) {
 #    ifndef HIDE_IP
                         if (_ipbox) { _ipbox->setText(config.ipToStr(WiFi.localIP()), iptxtFmt); }
 #    endif
-                    } else {
-                        if (_weather) { _weather->setText(LANG::const_getWeather); } // Üres string
                     }
                     break;
 

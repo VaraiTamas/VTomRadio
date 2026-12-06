@@ -92,7 +92,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 %d hPa \007 %d%%";
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[]  PROGMEM = "hu";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"tiszta égbolt", "túlnyomóan derült", "részben felhős", "borult", "köd", "szitálás", "ónos szitálás", "enyhe eső", "eső", "heves eső", "ónos eső", "enyhe havazás", "havazás", "erős havazás", "hószemcsék", "záporok", "hózáporok", "zivatar", "zivatar jégesővel"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Állomások";
 const char const_InputSelect[] PROGMEM = "Forrásválasztás";

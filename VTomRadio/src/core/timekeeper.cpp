@@ -10,6 +10,7 @@
 #include "rtcsupport.h"
 #include "../displays/tools/language.h"
 #include "../pluginsManager/pluginsManager.h"
+#include "weather_open_meteo.h"
 #if DSP_MODEL == DSP_DUMMY
 #    define DUMMYDISPLAY
 #endif
@@ -452,14 +453,18 @@ void TimeKeeper::timeTask() {
 }
 void TimeKeeper::weatherTask() {
     forceWeather = false;
-    if (!weatherBuf || strlen(config.store.weatherkey) == 0 || !config.store.showweather) { return; }
+    if (!weatherBuf || !config.store.showweather) { return; }
     _getWeather();
 }
 
 bool _getWeather() {
 #if (DSP_MODEL != DSP_DUMMY) && !defined(HIDE_WEATHER)
     static AsyncClient* weatherClient = NULL;
-    static const char*  host = "api.openweathermap.org";
+    static const char*  host = "api.open-meteo.com";
+    // HTTP/1.0 keeps the response free of chunked transfer encoding; it ends when the server closes the connection.
+    static char*  rxBuf = NULL;
+    static size_t rxLen = 0;
+    constexpr size_t RX_MAX = 2048;
     if (weatherClient) { return false; }
     weatherClient = new AsyncClient();
     if (!weatherClient) { return false; }
@@ -475,115 +480,70 @@ bool _getWeather() {
     weatherClient->onConnect(
         [](void* arg, AsyncClient* client) {
             weatherClient->onError(NULL, NULL);
+            free(rxBuf);
+            rxBuf = (char*)malloc(RX_MAX);
+            rxLen = 0;
             weatherClient->onDisconnect(
                 [](void* arg, AsyncClient* c) {
                     weatherClient = NULL;
+                    if (rxBuf) {
+                        rxBuf[rxLen] = '\0';
+                        open_meteo::Reading w;
+                        if (open_meteo::parse(rxBuf, w)) {
+                            const int   descIdx = open_meteo::descIndex(w.code);
+                            const char* desc = descIdx >= 0 ? LANG::weatherDesc[descIdx] : "?";
+                            float       tempf = w.temp;
+                            float       tempfl = w.feelsLike;
+                            float       wind_speed = w.windSpeed;
+                            const int   press = w.pressure;
+                            const int   hum = w.humidity;
+                            const int   wind_deg = w.windDeg;
+                            if (strcmp(LANG::weatherUnits, "standard") == 0) {
+                                tempf += 273.15f;
+                                tempfl += 273.15f;
+                            }
+                            Serial.printf("##WEATHER###: description: %s, temp:%.1f, pressure:%dhPa, humidity:%d%%, wind: %d\n", desc, tempf, press, hum, (int)(wind_deg / 22.5));
+#    ifdef WEATHER_FMT_SHORT
+                            sprintf(timekeeper.weatherBuf, LANG::weatherFmt, tempf, press, hum);
+#    else
+#        if EXT_WEATHER
+                            sprintf(timekeeper.weatherBuf, LANG::weatherFmt, desc, tempf, tempfl, press, hum, wind_speed, LANG::wind[(int)(wind_deg / 22.5)]);
+#        else
+                            sprintf(timekeeper.weatherBuf, LANG::weatherFmt, desc, tempf, press, hum);
+#        endif
+#    endif
+                            display.putRequest(NEWWEATHER);
+                        } else {
+                            Serial.println("##WEATHER###: weather not found !");
+                        }
+                        free(rxBuf);
+                        rxBuf = NULL;
+                    }
                     delete c;
                 },
                 NULL);
 
-            char httpget[250] = {0};
-            sprintf(httpget, "GET /data/2.5/weather?lat=%s&lon=%s&units=%s&lang=%s&appid=%s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", config.store.weatherlat, config.store.weatherlon,
-                    LANG::weatherUnits, LANG::weatherLang, config.store.weatherkey, host);
+            const char* units = "";
+            if (strcmp(LANG::weatherUnits, "imperial") == 0) {
+                units = "&temperature_unit=fahrenheit&wind_speed_unit=mph";
+            } else {
+#    ifdef WIND_SPEED_IN_KMH
+                units = "&wind_speed_unit=kmh";
+#    else
+                units = "&wind_speed_unit=ms";
+#    endif
+            }
+            char httpget[400] = {0};
+            snprintf(httpget, sizeof(httpget), "GET /v1/forecast?latitude=%s&longitude=%s&current=%s%s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n", config.store.weatherlat,
+                     config.store.weatherlon, open_meteo::CURRENT_FIELDS, units, host);
             client->write(httpget);
 
             client->onData(
                 [](void* arg, AsyncClient* c, void* data, size_t len) {
-                    uint8_t*    d = (uint8_t*)data;
-                    const char* bodyStart = strstr((const char*)d, "\r\n\r\n");
-                    if (bodyStart != NULL) {
-                        bodyStart += 4;
-                        size_t bodyLen = len - (bodyStart - (const char*)d);
-                        char   line[bodyLen + 1];
-                        memcpy(line, bodyStart, bodyLen);
-                        line[bodyLen] = '\0';
-                        /* parse it */
-                        char* cursor;
-                        char  desc[120], icon[5];
-                        float tempf, tempfl, wind_speed;
-                        int   hum, press, wind_deg;
-                        bool  result = true;
-
-                        cursor = strstr(line, "\"description\":\"");
-                        if (cursor) {
-                            sscanf(cursor, "\"description\":\"%119[^\"]", desc);
-                        } else {
-                            Serial.println("##WEATHER###: description not found !");
-                            result = false;
-                        }
-                        cursor = strstr(line, "\"icon\":\"");
-                        if (cursor) {
-                            sscanf(cursor, "\"icon\":\"%4[^\"]", icon);
-                        } else {
-                            Serial.println("##WEATHER###: icon not found !");
-                            result = false;
-                        }
-                        cursor = strstr(line, "\"temp\":");
-                        if (cursor) {
-                            sscanf(cursor, "\"temp\":%f", &tempf);
-                        } else {
-                            Serial.println("##WEATHER###: temp not found !");
-                            result = false;
-                        }
-                        cursor = strstr(line, "\"pressure\":");
-                        if (cursor) {
-                            sscanf(cursor, "\"pressure\":%d", &press);
-                        } else {
-                            Serial.println("##WEATHER###: pressure not found !");
-                            result = false;
-                        }
-                        cursor = strstr(line, "\"humidity\":");
-                        if (cursor) {
-                            sscanf(cursor, "\"humidity\":%d", &hum);
-                        } else {
-                            Serial.println("##WEATHER###: humidity not found !");
-                            result = false;
-                        }
-                        cursor = strstr(line, "\"feels_like\":");
-                        if (cursor) {
-                            sscanf(cursor, "\"feels_like\":%f", &tempfl);
-                        } else {
-                            Serial.println("##WEATHER###: feels_like not found !");
-                            result = false;
-                        }
-                        // cursor = strstr(line, "\"grnd_level\":");
-                        // if (cursor) { sscanf(cursor, "\"grnd_level\":%d", &press); }
-                        cursor = strstr(line, "\"speed\":");
-                        if (cursor) {
-                            sscanf(cursor, "\"speed\":%f", &wind_speed);
-                        } else {
-                            Serial.println("##WEATHER###: wind speed not found !");
-                            result = false;
-                        }
-                        cursor = strstr(line, "\"deg\":");
-                        if (cursor) {
-                            sscanf(cursor, "\"deg\":%d", &wind_deg);
-                        } else {
-                            Serial.println("##WEATHER###: wind deg not found !");
-                            result = false;
-                        }
-// press = press / 1.333;
-// press = press / 0.973; //Módosítva hPa kijelzéshez. "weather"
-#    ifdef WIND_SPEED_IN_KMH
-                        wind_speed *= 3.6f;
-#    endif
-
-                        if (!result) { return; }
-
-                        Serial.printf("##WEATHER###: description: %s, temp:%.1f C, pressure:%dmmHg, humidity:%d%%, wind: %d\n", desc, tempf, press, hum, (int)(wind_deg / 22.5));
-#    ifdef WEATHER_FMT_SHORT
-                        sprintf(timekeeper.weatherBuf, LANG::weatherFmt, tempf, press, hum);
-#    else
-#        if EXT_WEATHER
-                        sprintf(timekeeper.weatherBuf, LANG::weatherFmt, desc, tempf, tempfl, press, hum, wind_speed, LANG::wind[(int)(wind_deg / 22.5)]);
-#        else
-                        sprintf(timekeeper.weatherBuf, LANG::weatherFmt, desc, tempf, press, hum);
-#        endif
-#    endif
-                        display.putRequest(NEWWEATHER);
-                    } else {
-                        Serial.println("##WEATHER###: weather not found !");
-                    }
+                    if (!rxBuf) { return; }
+                    if (len > RX_MAX - 1 - rxLen) { len = RX_MAX - 1 - rxLen; }
+                    memcpy(rxBuf + rxLen, data, len);
+                    rxLen += len;
                 },
                 NULL); // <-- client->onData
         },

@@ -90,7 +90,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 Druck: %d hPa \007 Luftfeuch
   #endif
 #endif
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[] PROGMEM = "de";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"klarer Himmel", "überwiegend klar", "teilweise bewölkt", "bedeckt", "Nebel", "Nieselregen", "gefrierender Nieselregen", "leichter Regen", "Regen", "starker Regen", "gefrierender Regen", "leichter Schneefall", "Schneefall", "starker Schneefall", "Schneekörner", "Regenschauer", "Schneeschauer", "Gewitter", "Gewitter mit Hagel"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Sender";
 const char const_InputSelect[] PROGMEM = "Quellenauswahl";

@@ -91,7 +91,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 тиск: %d hPa \007 вол
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[] PROGMEM = "ua";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"ясно", "переважно ясно", "мінлива хмарність", "хмарно", "туман", "мряка", "крижана мряка", "невеликий дощ", "дощ", "сильний дощ", "крижаний дощ", "невеликий сніг", "сніг", "сильний сніг", "снігова крупа", "зливи", "снігопади", "гроза", "гроза з градом"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Станції";
 const char const_InputSelect[] PROGMEM = "Вибір джерела";

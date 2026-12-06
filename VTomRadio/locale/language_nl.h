@@ -93,7 +93,7 @@ const char weatherFmt[] PROGMEM = "%s, %.1f°C \007 %d hPa \007 %d%%";
 #endif
 // clang-format off
 const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
-const char weatherLang[]  PROGMEM = "nl";      /* https://openweathermap.org/current#multi */
+const char *const weatherDesc[] PROGMEM = {"heldere lucht", "overwegend helder", "half bewolkt", "bewolkt", "mist", "motregen", "ijzelachtige motregen", "lichte regen", "regen", "zware regen", "ijzel", "lichte sneeuw", "sneeuw", "zware sneeuw", "sneeuwkorrels", "regenbuien", "sneeuwbuien", "onweer", "onweer met hagel"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Zenders";
 const char const_InputSelect[] PROGMEM = "Bron selecteren";

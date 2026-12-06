@@ -1284,7 +1284,7 @@ function exportSettings(){
   const specialFields=[
     {id:'tzh',cmd:'tzh'},{id:'tzm',cmd:'tzm'},
     {id:'sntp1',cmd:'sntp1'},{id:'sntp2',cmd:'sntp2'},
-    {id:'wlat',cmd:'lat'},{id:'wlon',cmd:'lon'},{id:'wkey',cmd:'key'},
+    {id:'wlat',cmd:'lat'},{id:'wlon',cmd:'lon'},
     {id:'dateformat',cmd:'dateformat'},{id:'mdns',cmd:'mdnsname'}
   ];
   specialFields.forEach(s=>{
@@ -1303,7 +1303,7 @@ function exportSettings(){
 function importSettings(file){
   const specialCmdToId={
     'tzh':'tzh','tzm':'tzm','sntp1':'sntp1','sntp2':'sntp2',
-    'lat':'wlat','lon':'wlon','key':'wkey',
+    'lat':'wlat','lon':'wlon',
     'dateformat':'dateformat','mdnsname':'mdns'
   };
   const reader=new FileReader();
@@ -1342,6 +1342,29 @@ function importSettings(file){
     processLine();
   };
   reader.readAsText(file);
+}
+function weatherCoordinate(id, limit, label){
+  const input=getId(id);
+  input.setCustomValidity('');
+  const text=input.value.trim().replace(',', '.');
+  const value=text===''?NaN:Number(Number(text).toFixed(4));
+  if(!Number.isFinite(value)||Math.abs(value)>limit){
+    input.setCustomValidity(`${label} must be a number between -${limit} and ${limit}.`);
+    input.reportValidity();
+    return null;
+  }
+  const normalized=String(value);
+  input.value=normalized;
+  return normalized;
+}
+function applyWeather(){
+  const lat=weatherCoordinate('wlat', 90, 'Latitude');
+  if(lat===null) return;
+  const lon=weatherCoordinate('wlon', 180, 'Longitude');
+  if(lon===null) return;
+  wsSend('lat='+lat);
+  wsSend('lon='+lon);
+  wsSend('applyweather=1');
 }
 function applyDateFormat(){
   const sel = getId("dateformat");
@@ -1661,14 +1684,7 @@ function continueLoading(mode){
           case "setupir": window.location.href=`http://${hostname}/ir.html`; break;
           case "wifiset": window.location.href=`http://${hostname}/wifiset`; break;
           case "wifisetback": window.location.href=`http://${hostname}/settings.html`; break;
-          case "applyweather":
-            let key=getId("wkey").value;
-            if(key!=""){
-              wsSend("lat="+getId("wlat").value);
-              wsSend("lon="+getId("wlon").value);
-              wsSend("key="+key);
-            }
-            break;
+          case "applyweather": applyWeather(); break;
           case "applydateformat": applyDateFormat(); break;
           case "applytz": applyTZ(); break;
           case "wifiexport": window.open(`http://${hostname}/data/wifi.csv`+"?"+new Date().getTime()); break;
