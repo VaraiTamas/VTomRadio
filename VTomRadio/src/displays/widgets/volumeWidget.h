@@ -26,5 +26,6 @@ class VolumeWidget : public Widget {
     VolumeWidgetConfig _conf;
 
     int8_t _volume;
+    bool   _muted = false; // (MB)
 };
 #endif

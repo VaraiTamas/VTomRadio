@@ -644,7 +644,29 @@ void Player::_loadVol() {
 void Player::setVol(uint8_t volume) {
   _volTicks = millis();
   _volTimer = true;
+  _muteVol = 0; // (MB) a normal volume change ends mute
   player.sendCommand({PR_VOL, volume});
+}
+
+// (MB) Muted = MUTE stored the volume and the volume is 0.
+bool Player::isMuted() {
+  return _muteVol > 0 && config.store.volume == 0;
+}
+
+// (MB) IR mute: the first press sets the volume to 0, the second press restores it.
+// The muted 0 is not saved to EEPROM, so after power off the radio starts with the normal volume.
+void Player::toggleMute() {
+  if (_muteVol > 0 && config.store.volume == 0) {
+    setVol(_muteVol); // clears _muteVol
+    return;
+  }
+  if (config.store.volume == 0) return;
+  if (_volTimer) { // save a pending volume change before muting
+    _volTimer = false;
+    config.saveVolume();
+  }
+  _muteVol = config.store.volume;
+  player.sendCommand({PR_VOL, 0});
 }
 
 // A WEB UI a hangszínt -16 - +16 között adja, de az Audio osztály setTone()
