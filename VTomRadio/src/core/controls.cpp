@@ -107,6 +107,10 @@ TouchScreen touchscreen;
 #    include "esp32-hal-rmt.h"
 #    include "ir_nec_decoder.h"
 uint8_t irVolRepeat = 0;
+// NEC repeat frames come every ~108 ms while a button is held, so a short press often produced
+// one extra volume step. Repeat frames within this delay after the full code are ignored.
+static constexpr uint32_t kIrRepeatDelayMs = 350;
+static uint32_t irVolPressMs = 0;
 
 static constexpr uint16_t kIrIdleThresholdUs = 12000;
 static constexpr uint8_t kIrNoiseFilterUs = 2;
@@ -508,6 +512,7 @@ void irLoop() {
             return;
         }
         if (irRepeat) {
+            if (millis() - irVolPressMs < kIrRepeatDelayMs) return; // repeat delay (like keyboard auto-repeat)
             switch (irVolRepeat) {
                 case 1: controlsEvent(display.mode() == STATIONS ? false : true); break;
 
@@ -586,11 +591,13 @@ void irLoop() {
                         case IR_VOLUME_DOWN: {
                             controlsEvent(display.mode() == STATIONS ? true : false);
                             irVolRepeat = 2;
+                            irVolPressMs = millis();
                             break;
                         }
                         case IR_VOLUME_UP: {
                             controlsEvent(display.mode() == STATIONS ? false : true);
                             irVolRepeat = 1;
+                            irVolPressMs = millis();
                             break;
                         }
                         case IR_MODE: {
