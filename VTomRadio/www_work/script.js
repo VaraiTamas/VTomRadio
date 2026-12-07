@@ -867,6 +867,7 @@ function setupElement(id,value){
       fillSlider(element);
     }
   }
+  if(id==='autotz') autoTzUi();
   if(id==='clockfont' || id==='clockfontmono') {
     updateClockFontMonoUi(false);
   }
@@ -1154,6 +1155,7 @@ function checkboxClick(cb, command){
   if(cb.classList.contains('disabled')) return;
   cb.classList.toggle("checked");
   wsSend(`${command}=${cb.classList.contains("checked")?1:0}`);
+  if(command==='autotz') autoTzUi();
 }
 function sliderInput(sl, command){
   wsSend(`${command}=${sl.value}`);
@@ -1261,9 +1263,16 @@ function initWiFiSettingsView(){
     });
   });
 }
+function autoTzUi(){ /* automatic time zone: hide the manual offset */
+  const cb=getId("autotz"), row=getId("tzmanual");
+  if(cb&&row) row.classList.toggle("hidden", cb.classList.contains("checked"));
+}
 function applyTZ(){
-  wsSend("tzh="+getId("tzh").value);
-  wsSend("tzm="+getId("tzm").value);
+  const auto=getId("autotz")&&getId("autotz").classList.contains("checked");
+  if(!auto){
+    wsSend("tzh="+getId("tzh").value);
+    wsSend("tzm="+getId("tzm").value);
+  }
   wsSend("sntp2="+getId("sntp2").value);
   wsSend("sntp1="+getId("sntp1").value);
 }

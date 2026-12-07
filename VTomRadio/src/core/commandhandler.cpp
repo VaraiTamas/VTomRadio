@@ -5,6 +5,7 @@
 #include "display.h"
 #include "netserver.h"
 #include "config.h"
+#include "timekeeper.h"
 #include "clock_tts.h"
 #include "controls.h"
 #include "fonts.h"
@@ -510,11 +511,18 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         netserver.requestOnChange(GETTIMEZONE, cid);
         return true;
     }
+    if (strEquals(command, "autotz")) { // automatic time zone and DST from Open-Meteo
+        setAutoTz(atoi(value) != 0);
+        netserver.requestOnChange(GETTIMEZONE, cid);
+        return true;
+    }
     if (strEquals(command, "tzh")) {
+        if (autoTzEnabled()) return true; // automatic time zone: manual offset is ignored
         config.saveValue(&config.store.tzHour, static_cast<int8_t>(atoi(value)));
         return true;
     }
     if (strEquals(command, "tzm")) {
+        if (autoTzEnabled()) return true;
         config.saveValue(&config.store.tzMin, static_cast<int8_t>(atoi(value)));
         return true;
     }

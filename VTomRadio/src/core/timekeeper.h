@@ -32,3 +32,8 @@ class TimeKeeper {
 };
 
 extern TimeKeeper timekeeper;
+
+// Automatic time zone: UTC offset (with summer/winter time) from Open-Meteo for the weather location.
+// The switch is stored in NVS (Preferences "timezone"/"auto"), so the EEPROM layout is not changed.
+bool autoTzEnabled();
+void setAutoTz(bool on);
