@@ -674,19 +674,86 @@
 
       <div class="inputwrap">
 
-        <span class="inputtitle">hours</span>
+        <span class="inputtitle keepcase">Time zone (daylight saving is automatic)</span>
 
-        <input type="number" id="tzh" class="textinput" name="tzhour" value="" maxlength="3" min="-12" max="14" />
+        <select id="tzpreset" class="textinput" onchange="tzPresetChanged()">
+
+          <optgroup label="Europe">
+
+            <option value="UTC0">UTC</option>
+
+            <option value="GMT0">Iceland (UTC)</option>
+
+            <option value="GMT0BST,M3.5.0/1,M10.5.0">United Kingdom, Ireland (Dublin, London)</option>
+
+            <option value="WET0WEST,M3.5.0/1,M10.5.0">Portugal (Lisbon)</option>
+
+            <option value="CET-1CEST,M3.5.0,M10.5.0/3">Central Europe (Budapest, Vienna, Berlin, Paris, Rome, Warsaw)</option>
+
+            <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Eastern Europe (Athens, Helsinki, Bucharest, Kyiv)</option>
+
+            <option value="MSK-3">Moscow, Minsk</option>
+
+            <option value="&lt;+03&gt;-3">Turkey (Istanbul)</option>
+
+          </optgroup>
+
+          <optgroup label="Americas">
+
+            <option value="EST5EDT,M3.2.0,M11.1.0">US/Canada Eastern (New York, Toronto)</option>
+
+            <option value="CST6CDT,M3.2.0,M11.1.0">US/Canada Central (Chicago)</option>
+
+            <option value="MST7MDT,M3.2.0,M11.1.0">US/Canada Mountain (Denver)</option>
+
+            <option value="PST8PDT,M3.2.0,M11.1.0">US/Canada Pacific (Los Angeles, Vancouver)</option>
+
+            <option value="AKST9AKDT,M3.2.0,M11.1.0">Alaska</option>
+
+            <option value="HST10">Hawaii</option>
+
+            <option value="&lt;-03&gt;3">Brazil (Sao Paulo), Argentina</option>
+
+          </optgroup>
+
+          <optgroup label="Asia / Pacific">
+
+            <option value="IST-2IDT,M3.4.4/26,M10.5.0">Israel (Jerusalem)</option>
+
+            <option value="&lt;+04&gt;-4">Dubai</option>
+
+            <option value="IST-5:30">India</option>
+
+            <option value="CST-8">China, Taiwan</option>
+
+            <option value="&lt;+08&gt;-8">Singapore, Perth (Australia)</option>
+
+            <option value="JST-9">Japan</option>
+
+            <option value="KST-9">Korea</option>
+
+            <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">Australia Eastern (Sydney, Melbourne)</option>
+
+            <option value="NZST-12NZDT,M9.5.0,M4.1.0/3">New Zealand</option>
+
+          </optgroup>
+
+          <option value="custom">Custom rule...</option>
+
+        </select>
 
       </div>
 
+    </div>
+
+    <div class="flex-row hidden" id="tzrulerow">
+
       <div class="inputwrap">
 
-        <span class="inputtitle">minutes</span>
+        <span class="inputtitle keepcase">POSIX TZ rule, e.g. CET-1CEST,M3.5.0,M10.5.0/3</span>
 
-        <input type="number" id="tzm" class="textinput" name="tzmin" value="" maxlength="2" min="0" max="45"
-
-          step="15" />
+        <input type="text" id="tzrule" class="textinput" name="tzrule" value="" maxlength="47"
+          spellcheck="false" autocapitalize="off" />
 
       </div>
 

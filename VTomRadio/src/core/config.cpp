@@ -11,6 +11,7 @@
 #include "i2c_bus_config.h"
 #include "bt_pcm_gain.h"
 #include "weather_coord.h"
+#include "timezone_rule.h"
 #ifdef USE_BLUETOOTH
 #include "bluetooth.h"
 #endif
@@ -220,16 +221,24 @@ void Config::init() {
     }
 #endif
     bootInfo();
-    // Version 11 only appends the BT trim; preserve every version 10 setting.
-    if (store.config_set == 0 && store.version == 10) {
-        store.btSourceTrimDb = 0;
+    // Versions 10 and 11 are migrated in place: version 11 appended the BT trim, version 12 the
+    // time zone rule. Every earlier setting is preserved; the old fixed offset becomes the rule.
+    if (store.config_set == 0 && (store.version == 10 || store.version == 11)) {
+        if (store.version == 10) { store.btSourceTrimDb = 0; }
+        if (!tz_rule::fixedOffset(store.tzHour, store.tzMin, store.tzRule, sizeof(store.tzRule))) {
+            strlcpy(store.tzRule, tz_rule::DEFAULT_RULE, sizeof(store.tzRule));
+        }
         store.version = CONFIG_VERSION;
         EEPROM.put(EEPROM_START, store);
         if (!EEPROM.commit()) {
-            log_e("Failed to persist Bluetooth volume configuration migration");
+            log_e("Failed to persist configuration migration");
         }
     }
     if (store.config_set != 0 || store.version != CONFIG_VERSION) { setDefaults(); }
+    if (!tz_rule::valid(store.tzRule)) {
+        log_w("Invalid time zone rule; restoring the default");
+        saveValue(store.tzRule, tz_rule::DEFAULT_RULE, sizeof(store.tzRule), true, true);
+    }
     if (!btpcm::validTrimDb(store.btSourceTrimDb)) {
         log_w("Invalid Bluetooth volume compensation: %d dB; restoring 0 dB",
               static_cast<int>(store.btSourceTrimDb));
@@ -1610,8 +1619,7 @@ void Config::resetSystem(const char* val, uint8_t clientId) {
         return;
     }
     if (strcmp(val, "timezone") == 0) {
-        saveValue(&store.tzHour, (int8_t)3, false);
-        saveValue(&store.tzMin, (int8_t)0, false);
+        saveValue(store.tzRule, tz_rule::DEFAULT_RULE, sizeof(store.tzRule), false);
         saveValue(store.sntp1, "hu.pool.ntp.org", 35, false);
         saveValue(store.sntp2, "time.google.com", 35);
         saveValue(&store.timeSyncInterval, (uint16_t)60);
@@ -1671,8 +1679,9 @@ void Config::setDefaults() {
     store.lastSSID = 0;
     store.audioinfo = true;
     store.smartstart = 1;
-    store.tzHour = 2;
+    store.tzHour = 1;
     store.tzMin = 0;
+    strlcpy(store.tzRule, tz_rule::DEFAULT_RULE, sizeof(store.tzRule));
     store.vumeter = true;
     store.vuBidirectional = false;
     store.softapdelay = 0;
@@ -1766,13 +1775,22 @@ bool Config::setBtSourceTrimDb(int8_t db) {
     return true;
 }
 
-void Config::setTimezone(int8_t tzh, int8_t tzm) {
-    saveValue(&store.tzHour, tzh, false);
-    saveValue(&store.tzMin, tzm);
+static_assert(tz_rule::MAX_LEN < sizeof(config_t::tzRule), "time zone rule must fit the stored field");
+
+// A libc a nyári/téli időszámítás váltását a szabályból magától elvégzi.
+static void applyTimeZone(const char* rule) {
+    setenv("TZ", rule, 1);
+    tzset();
 }
 
-uint16_t Config::getTimezoneOffset() {
-    return 0; // TODO
+bool Config::setTimezoneRule(const char* rule) {
+    if (!tz_rule::valid(rule)) {
+        log_w("Invalid time zone rule: %s", rule ? rule : "(null)");
+        return false;
+    }
+    saveValue(store.tzRule, rule, sizeof(store.tzRule));
+    applyTimeZone(store.tzRule);
+    return true;
 }
 // Véletlen lejátszás beállítása.
 void Config::setSnuffle(bool sn) {
@@ -2247,31 +2265,8 @@ static bool resolveSntpHost(const char* host, char* out, size_t len) {
     return true;
 }
 
-// Az esp32-hal-time.c setTimeZone() másolata (az a core-ban static).
-static void applyTimeZone(long gmtOffset, int daylight) {
-    const long offset = -gmtOffset;
-    char cst[21] = {0};
-    char cdt[21] = "DST";
-    char tz[41] = {0};
-    if (offset % 3600) {
-        snprintf(cst, sizeof(cst), "UTC%ld:%02ld:%02ld", offset / 3600, labs((offset % 3600) / 60), labs(offset % 60));
-    } else {
-        snprintf(cst, sizeof(cst), "UTC%ld", offset / 3600);
-    }
-    if (daylight != 3600) {
-        const long tzDst = offset - daylight;
-        if (tzDst % 3600) {
-            snprintf(cdt, sizeof(cdt), "DST%ld:%02ld:%02ld", tzDst / 3600, labs((tzDst % 3600) / 60), labs(tzDst % 60));
-        } else {
-            snprintf(cdt, sizeof(cdt), "DST%ld", tzDst / 3600);
-        }
-    }
-    snprintf(tz, sizeof(tz), "%s%s", cst, cdt);
-    setenv("TZ", tz, 1);
-    tzset();
-}
-
 void Config::setTimeConf() {
+    applyTimeZone(store.tzRule); // hálózat és NTP nélkül (RTC-vel) is érvényes legyen az időzóna
     if (strlen(store.sntp1) == 0) return;
 
     // Az lwIP csak a mutatót tárolja, ezért statikus, váltogatott pufferek kellenek.
@@ -2289,13 +2284,8 @@ void Config::setTimeConf() {
         }
     }
 
-    const long gmtOffset = store.tzHour * 3600 + store.tzMin * 60;
-    const int daylight = getTimezoneOffset();
-    if (count == 0) {
-        applyTimeZone(gmtOffset, daylight); // nincs hálózat: az időzóna így is érvényes
-        return;
-    }
-    configTime(gmtOffset, daylight, servers[0], servers[1]);
+    if (count == 0) return;
+    configTzTime(store.tzRule, servers[0], servers[1]);
     active = next;
     sntpReady = true;
     sntpResolvedAt = millis();

@@ -873,6 +873,9 @@ function setupElement(id,value){
   if(id==='encind') {
     updateIndependentEncodersUi(false);
   }
+  if(id==='tzrule') {
+    syncTzPreset();
+  }
 }
 
 function updateClockFontMonoUi(forceSync){
@@ -1261,9 +1264,20 @@ function initWiFiSettingsView(){
     });
   });
 }
+function syncTzPreset(){
+  const preset=getId('tzpreset'), rule=getId('tzrule'), row=getId('tzrulerow');
+  if(!preset||!rule||!row) return;
+  const known=Array.from(preset.options).some(o=>o.value!=='custom'&&o.value===rule.value);
+  preset.value=known?rule.value:'custom';
+  row.classList.toggle('hidden',known);
+}
+function tzPresetChanged(){
+  const preset=getId('tzpreset'), rule=getId('tzrule'), row=getId('tzrulerow');
+  if(preset.value!=='custom') rule.value=preset.value;
+  row.classList.toggle('hidden',preset.value!=='custom');
+}
 function applyTZ(){
-  wsSend("tzh="+getId("tzh").value);
-  wsSend("tzm="+getId("tzm").value);
+  wsSend("tzrule="+getId("tzrule").value.trim());
   wsSend("sntp2="+getId("sntp2").value);
   wsSend("sntp1="+getId("sntp1").value);
 }
@@ -1282,7 +1296,7 @@ function exportSettings(){
     }
   });
   const specialFields=[
-    {id:'tzh',cmd:'tzh'},{id:'tzm',cmd:'tzm'},
+    {id:'tzrule',cmd:'tzrule'},
     {id:'sntp1',cmd:'sntp1'},{id:'sntp2',cmd:'sntp2'},
     {id:'wlat',cmd:'lat'},{id:'wlon',cmd:'lon'},
     {id:'dateformat',cmd:'dateformat'},{id:'mdns',cmd:'mdnsname'}
@@ -1302,7 +1316,7 @@ function exportSettings(){
 }
 function importSettings(file){
   const specialCmdToId={
-    'tzh':'tzh','tzm':'tzm','sntp1':'sntp1','sntp2':'sntp2',
+    'tzrule':'tzrule','sntp1':'sntp1','sntp2':'sntp2',
     'lat':'wlat','lon':'wlon',
     'dateformat':'dateformat','mdnsname':'mdns'
   };

@@ -3309,14 +3309,15 @@ void BluetoothPlayer::publishSinkPlaybackTitle() {
     }
 
     _metaUpdated = false;
-    if (!strcmp(config.station.title, info.c_str())) return;
+    char title[sizeof(config.station.title)];
+    strlcpy(title, info.c_str(), sizeof(title));
+    u8fix(title);
+    if (!strcmp(config.station.title, title)) return;
     if (artistIsChannel) {
         BT_LOG_I("##[BT-META]# YouTube channel metadata normalized: '%s' -> '%s'",
               _title.c_str(), info.c_str());
     }
     config.setTitle(info.c_str());
-    display.putRequest(NEWTITLE);
-    netserver.requestOnChange(TITLE, 0);
 }
 
 void BluetoothPlayer::beginSinkMetaGeneration(bool rememberCurrentTitle) {
@@ -3477,7 +3478,7 @@ void BluetoothPlayer::handleTrackInfo(const char* value) {
         if (config.getMode() == PM_BLUETOOTH &&
             (hadText || playing() ||
              (_lastPcmMs != 0 && millis() - _lastPcmMs < 1000U))) {
-            config.setTitle(playing()
+            setFallbackTitle(playing()
                                 ? (audioActive() ? "Playing"
                                                  : LANG::const_PlReady)
                                 : "");
@@ -3530,8 +3531,6 @@ void BluetoothPlayer::handlePlayStatus(uint32_t status) {
                 // immediately, but do not leave the old title visible while
                 // the remote stream is stopped or paused.
                 config.setTitle(LANG::const_PlStopped);
-                display.putRequest(NEWTITLE);
-                netserver.requestOnChange(TITLE, 0);
             }
             if (_moduleRole == BT_ROLE_SINK &&
                 config.getMode() == PM_BLUETOOTH) {
@@ -5967,9 +5966,11 @@ bool BluetoothPlayer::startSourceRadio() {
     _sourceGainRamp.reset(__atomic_load_n(&_sourceTargetGainQ16, __ATOMIC_ACQUIRE));
     __atomic_store_n(&_sourceRadioEnabled, true, __ATOMIC_SEQ_CST);
 
+    // Keep the BT I2S writer off the decoder core: its DMA needs feeding during long FLAC decodes.
+    const BaseType_t relayCore = configNUMBER_OF_CORES > 1 && ARDUINO_RUNNING_CORE == 1 ? 1 : 0;
     BaseType_t taskCreated = xTaskCreatePinnedToCore(
         sourceRadioTaskWrapper, "bt_source_radio", 4096, this, 3,
-        &_sourceRadioTaskHandle, 0);
+        &_sourceRadioTaskHandle, relayCore);
     if (taskCreated != pdPASS) {
         _sourceRadioTaskHandle = nullptr;
         __atomic_store_n(&_sourceRadioEnabled, false, __ATOMIC_SEQ_CST);

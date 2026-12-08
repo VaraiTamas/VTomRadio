@@ -377,7 +377,8 @@ class Audio {
     static void audioTaskWrapper(void* param);
     void        audioTask();
     void        performAudioTask();
-
+    void        diagWrite();  // timing diagnostics: gap between I2S writes, see diagReport()
+    void        diagReport(); // logs when the DMA buffer is close to running dry
     //+++ H E L P   F U N C T I O N S +++
     bool                   readMetadata(uint32_t b, uint16_t* readedBytes, bool first = false);
     int32_t                getChunkSize(uint16_t* readedBytes, bool first = false);
@@ -460,7 +461,7 @@ class Audio {
 
   public:
     struct audioSettings {
-        uint16_t DMA_DESC_NUM = 12;//32;                // number of I2S DMA buffer
+        uint16_t DMA_DESC_NUM = 20;                // number of I2S DMA buffer (20 * 256 frames = 116 ms at 44.1 kHz; 12 left only 12 ms headroom for FLAC)
         uint16_t DMA_FRAME_NUM = 256;              // number of frames in one DMA buffer
         uint16_t FREQ_LS_HZ = 500;                 // IIR Filter, lowshelf
         uint16_t FREQ_PEAK_HZ = 1800;              // IIR Filter, peakingEQ
@@ -541,7 +542,9 @@ class Audio {
     uint8_t        m_expectedPlsFmt = FORMAT_NONE;  // set in connecttohost (e.g. streaming01.m3u) -> FORMAT_M3U)
     uint8_t        m_streamType = ST_NONE;          //
     uint8_t        m_ID3Size = 0;                   // lengt of ID3frame - ID3header
-    uint8_t        m_audioTaskCoreId = 1;           //
+    // Keep decoding off the Arduino loop core when the loop is pinned on a dual-core board.
+    uint8_t        m_audioTaskCoreId = configNUMBER_OF_CORES > 1 && ARDUINO_RUNNING_CORE != 1 ? 1 : 0;
+    bool           m_wakeHookRegistered = false;
     uint8_t        m_M4A_objectType = 0;            // set in read_M4A_Header
     uint8_t        m_M4A_chConfig = 0;              // set in read_M4A_Header
     uint16_t       m_M4A_sampleRate = 0;            // set in read_M4A_Header
@@ -654,7 +657,32 @@ class Audio {
     audiolib::resampler_t  m_resampler;
     audiolib::info_queue_t m_info_queue;
     audiolib::icy_items_t  m_icy_items;
-
+    struct {
+        int64_t  lastWriteUs = 0;
+        uint32_t maxGapUs = 0;     // longest time between two I2S writes in the window
+        uint32_t blockUs = 0;      // decode time of the block being decoded
+        uint32_t maxBlockUs = 0;   // longest decode time of one output block in the window
+        uint32_t maxWakeUs = 0;    // longest time the audio task needed to wake up from vTaskDelay(1)
+        uint32_t wakeTicks = 0;
+        uint32_t wakeRun = 0;
+        char     wakeTask[configMAX_TASK_NAME_LEN] = {};
+        uint32_t maxIterUs = 0;    // longest playAudioData() call (buffer locks, decode, I2S write)
+        uint32_t maxChunkUs = 0;   // longest playChunk() call (volume, VU, equalizer, I2S write)
+        uint32_t maxLockUs = 0;    // longest wait for mutex_audioTaskIsDecoding
+        uint32_t maxBufUs = 0;     // longest input buffer call (readSpace / bytesWasRead)
+        uint32_t maxPcLockUs = 0;  // playChunk: wait for mutex_playChunk
+        uint32_t maxProcUs = 0;    // playChunk: volume, VU, equalizer, resampling
+        uint32_t maxHookUs = 0;    // playChunk: audio_process_i2s()
+        uint32_t maxI2sUs = 0;     // playChunk: i2s_channel_write()
+        uint32_t minFill = UINT32_MAX; // lowest input buffer fill level
+        uint32_t starvedIters = 0;     // iterations without enough input data for one frame
+        uint32_t blocks = 0;
+        uint32_t windowStartMs = 0;
+    } m_diag;
+    static void diagMax(uint32_t& maxUs, int64_t startUs) {
+        const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - startUs);
+        if (us > maxUs) maxUs = us;
+    }
     // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
   public:
     template <typename... Args> static bool info(Audio& instance, event_t e, const char* fmt, Args&&... args) {

@@ -390,10 +390,10 @@ void MyNetwork::begin() {
     if (REAL_LEDBUILTIN != 255) digitalWrite(REAL_LEDBUILTIN, LOW);
 
 #if RTCSUPPORTED
-    if (config.isRTCFound()) {
-        tm currentTime{};
-        rtc.getTime(&currentTime);
-        mktime(&currentTime);
+    if (config.isRTCFound() && rtc.loadSystemClock()) {
+        tm        currentTime{};
+        const time_t now = time(nullptr);
+        localtime_r(&now, &currentTime);
         network_set_timeinfo(currentTime);
         display.putRequest(CLOCK);
     }

@@ -13,8 +13,9 @@ class RTC : public RTC_DS3231 {
   public:
     bool init();
     bool isRunning();
-    void getTime(struct tm* tinfo);
-    void setTime(struct tm* tinfo);
+    // The RTC keeps UTC; the local time (with daylight saving) comes from the TZ rule of the system clock.
+    bool loadSystemClock();
+    void storeEpoch(time_t utc);
 };
 extern RTC rtc;
 #endif

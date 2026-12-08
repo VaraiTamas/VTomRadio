@@ -178,30 +178,17 @@ bool TimeKeeper::loop0() { // core0 (display)
         _last05s = currentTime;
         pm.on_ticker();
     }
-#if !RTCSUPPORTED
-    // (MB) Without RTC: refresh the clock when the second changes in the system clock,
+    // (MB) Refresh the clock when the second changes in the system clock,
     // instead of "every ~1000 ms" of this loop (its delays added up and the clock fell behind).
     static time_t _lastSysSec = 0;
     const time_t  sysNow = time(nullptr);
     if (sysNow != _lastSysSec) {
         _lastSysSec = sysNow;
-#    if !defined(DUMMYDISPLAY) && !defined(UPCLOCK_CORE1)
+#if !defined(DUMMYDISPLAY) && !defined(UPCLOCK_CORE1)
         _upClock();
-#    endif
+#endif
     }
     (void)_last1s;
-#else
-    if (currentTime - _last1s >= 1000) { // 1sec
-        _last1s = currentTime;
-
-// #ifndef DUMMYDISPLAY
-#if !defined(DUMMYDISPLAY)
-#    ifndef UPCLOCK_CORE1
-        _upClock();
-#    endif
-#endif
-    }
-#endif
     if (currentTime - _last2s >= 2000) { // 2sec
         _last2s = currentTime;
         _upRSSI();
@@ -335,23 +322,15 @@ void TimeKeeper::_doAfterWait() {
 }
 
 void TimeKeeper::_upClock() {
-#if RTCSUPPORTED
-    if (config.isRTCFound()) {
-        tm currentTime{};
-        rtc.getTime(&currentTime);
-        mktime(&currentTime);
-        network_set_timeinfo(currentTime);
-    }
-#else
-    // (MB) Take the time from the system clock (crystal, synced by NTP)
-    // instead of adding +1 s, which lost seconds between time syncs.
+    // (MB) Take the time from the system clock (crystal, synced by NTP or loaded from the RTC)
+    // instead of adding +1 s, which lost seconds between time syncs. The TZ rule adds the daylight saving.
     tm     currentTime{};
     time_t now = time(nullptr);
     localtime_r(&now, &currentTime);
     if (currentTime.tm_year > 100) {
         network_set_timeinfo(currentTime);
     } else {
-        // System clock not set yet (no NTP): old behaviour
+        // System clock not set yet (no NTP and no RTC): old behaviour
         network_get_timeinfo_snapshot(&currentTime);
         if (currentTime.tm_year > 100 || network.status == SDREADY) {
             currentTime.tm_sec++;
@@ -359,7 +338,6 @@ void TimeKeeper::_upClock() {
             network_set_timeinfo(currentTime);
         }
     }
-#endif
     if (display.ready()) { display.putRequest(CLOCK); }
 }
 
@@ -439,7 +417,7 @@ void TimeKeeper::timeTask() {
         }
         network.requestTimeSync();
 #if RTCSUPPORTED
-        if (config.isRTCFound()) { rtc.setTime(&syncedTime); }
+        if (config.isRTCFound()) { rtc.storeEpoch(time(nullptr)); }
 #endif
     } else {
         if (tsFailCnt < 4) {

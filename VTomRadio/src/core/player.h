@@ -1,4 +1,5 @@
 #pragma once
+#include <source_location>
 #include "../audioI2S/Audio.h"
 
 #ifndef MQTT_BURL_SIZE
@@ -24,6 +25,7 @@ enum playerRequestType_e : uint8_t {
 struct playerRequestParams_t {
   playerRequestType_e type;
   int payload;
+  std::source_location origin = std::source_location::current();
 };
 
 enum plStatus_e : uint8_t {
@@ -40,7 +42,7 @@ private:
   plStatus_e _status;
   //char        _plError[PLERR_LN];
 private:
-  void _stop(bool alreadyStopped = false);
+  void _stop(bool alreadyStopped = false, std::source_location origin = std::source_location::current());
   void _play(uint16_t stationId);
   void _loadVol();
   int8_t uiToDb(int8_t uiVal);
@@ -86,7 +88,7 @@ public:
   }
   void prev();
   void next();
-  void toggle();
+  void toggle(std::source_location origin = std::source_location::current());
   void stepVol(bool up);
   void setVol(uint8_t volume);
   void toggleMute(); /* (MB) IR mute / unmute */

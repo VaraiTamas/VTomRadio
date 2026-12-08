@@ -510,12 +510,11 @@ bool CommandHandler::exec(const char* command, const char* value, uint8_t cid) {
         netserver.requestOnChange(GETTIMEZONE, cid);
         return true;
     }
-    if (strEquals(command, "tzh")) {
-        config.saveValue(&config.store.tzHour, static_cast<int8_t>(atoi(value)));
-        return true;
-    }
-    if (strEquals(command, "tzm")) {
-        config.saveValue(&config.store.tzMin, static_cast<int8_t>(atoi(value)));
+    if (strEquals(command, "tzrule")) {
+        if (config.setTimezoneRule(value)) {
+            display.putRequest(CLOCK, 1);
+        }
+        netserver.requestOnChange(GETTIMEZONE, cid); // an invalid rule restores the stored value in the form
         return true;
     }
     if (strEquals(command, "sntp2")) {

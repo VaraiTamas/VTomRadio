@@ -158,8 +158,8 @@ void Player::setError(const char *e) {
 }
 
 /* Ha az alreadyStopped true akkor a STOP művelet már le lett kezelve.*/
-void Player::_stop(bool alreadyStopped) {
-  log_i("%s called", __func__);
+void Player::_stop(bool alreadyStopped, std::source_location origin) {
+  log_i("STOP from %s:%u (%s)", origin.file_name(), (unsigned)origin.line(), origin.function_name());
   if (config.getMode() == PM_SDCARD && !alreadyStopped) {
     config.sdResumePos = player.getAudioFilePosition();
     config.stopedSdStationId = config.lastStation();
@@ -223,7 +223,7 @@ void Player::loop() {
   if (xQueueReceive(playerQueue, &requestP, isRunning() ? PL_QUEUE_TICKS : PL_QUEUE_TICKS_ST)) {
     continueConnectBudget(requestP.type == PR_RESTART);
     switch (requestP.type) {
-      case PR_STOP: _stop(); break;
+      case PR_STOP: _stop(false, requestP.origin); break;
       case PR_RESTART:
       case PR_PLAY:
       {
@@ -263,7 +263,7 @@ void Player::loop() {
       }
       case PR_TOGGLE:
       {
-        toggle();
+        toggle(requestP.origin);
         break;
       }
       case PR_VOL:
@@ -582,7 +582,7 @@ void Player::next() {
   sendCommand({PR_PLAY, config.lastStation()});
 }
 
-void Player::toggle() {
+void Player::toggle(std::source_location origin) {
 #ifdef USE_BLUETOOTH
   if (config.getMode() == PM_BLUETOOTH) {
     bluetooth.toggle();
@@ -590,7 +590,7 @@ void Player::toggle() {
   }
 #endif
   if (_status == PLAYING) {
-    sendCommand({PR_STOP, 0});
+    sendCommand({PR_STOP, 0, origin});
   } else {
     sendCommand({PR_PLAY, config.lastStation()});
   }

@@ -16,6 +16,7 @@ char audioI2SVers[] = "\
 *****************************************************************************************************************************************************/
 
 #include "Audio.h"
+#include "esp_freertos_hooks.h"
 #include "aac_decoder/aac_decoder.h"
 #include "flac_decoder/flac_decoder.h"
 #include "mp3_decoder/mp3_decoder.h"
@@ -42,6 +43,37 @@ constexpr size_t AUDIO_STACK_SIZE = 6144;
 // static allocations for Audio task
 StaticTask_t __attribute__((unused)) xAudioTaskBuffer;
 StackType_t __attribute__((unused))  xAudioStack[AUDIO_STACK_SIZE];
+
+namespace {
+// Only the pinned audio task and the tick ISR on that same core access this sample.
+volatile bool wakeSampling;
+volatile uint32_t wakeTicks;
+volatile uint32_t longestRun;
+volatile char longestTask[configMAX_TASK_NAME_LEN];
+
+void IRAM_ATTR sampleAudioWake() {
+    if (!wakeSampling) return;
+    const uint32_t ticks = wakeTicks + 1;
+    wakeTicks = ticks;
+    if (ticks < 4) return; // Normal one-tick sleeps need no task lookup.
+
+    static TaskHandle_t lastTask;
+    static uint32_t run;
+    const TaskHandle_t task = xTaskGetCurrentTaskHandle();
+    run = ticks == 4 || task != lastTask ? 1 : run + 1;
+    lastTask = task;
+    if (run <= longestRun) return;
+    static TaskHandle_t sampledTask;
+    if (!longestRun || task != sampledTask) {
+        sampledTask = task;
+        const char* name = pcTaskGetName(task);
+        size_t i = 0;
+        for (; i + 1 < sizeof(longestTask) && name[i]; ++i) longestTask[i] = name[i];
+        longestTask[i] = '\0';
+    }
+    longestRun = run;
+}
+}
 
 // weak default implementation - can be overridden by user
 __attribute__((weak)) void audio_process_i2s(int32_t* outBuff, int16_t validSamples, bool* continueI2S) {
@@ -98,12 +130,13 @@ size_t AudioBuffer::init() {
     if (m_initialized) return m_mainSize;
     m_buffer.alloc(m_totalSize, "AudioBuffer");
     if (!m_buffer) return 0;
-    m_mutex = xSemaphoreCreateBinary();
+    // A real mutex (not a binary semaphore): the audio task (priority 4) and the loop task (priority 1) both take it, and without
+    // priority inheritance the audio task stays blocked for as long as other tasks keep the loop task from releasing it.
+    m_mutex = xSemaphoreCreateMutex();
     if (!m_mutex) {
         m_buffer.reset();
         return 0;
     }
-    xSemaphoreGive(m_mutex);
     m_log.set_name("\nAudioBuffer_Log");
     m_bufferBegin = m_buffer.get();
     m_mainEnd = m_bufferBegin + m_mainSize;
@@ -3562,8 +3595,11 @@ uint32_t Audio::resampleI2Soutput(audiolib::resampler_t& rs, int32_t* input, uin
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void IRAM_ATTR Audio::playChunk() {
     if (m_validSamples == 0) return; // nothing to do
+    const int64_t chunkStartUs = esp_timer_get_time();
+    int64_t       phaseStartUs = chunkStartUs;
 
     xSemaphoreTake(mutex_playChunk, 1 * configTICK_RATE_HZ);
+    diagMax(m_diag.maxPcLockUs, phaseStartUs);
 
     if (m_isFirstChunkCall) {
         m_isFirstChunkCall = false;
@@ -3578,13 +3614,16 @@ void IRAM_ATTR Audio::playChunk() {
     constexpr int BYTES_PER_STEREOFRAME = 2 * BYTES_PER_SAMPLE;
 
     if (m_plCh.count > 0) goto i2swrite; // Not all samples could be written to I2S during the last run
+    phaseStartUs = esp_timer_get_time();
     audio_process_raw_samples(m_outBuff.get(), m_validSamples);
     //------------------------------------------------------------------------------------------
     {
+        // A flat equalizer (all gains 0 dB) is an identity filter; skipping it saves three biquad calls per sample.
+        const bool eqActive = m_audio_items.gain_ls_db != 0.0f || m_audio_items.gain_peq_db != 0.0f || m_audio_items.gain_hs_db != 0.0f;
         const bool applyGain = settings.VOLUME_CONTROL && (m_audio_items.limiter[LEFTCHANNEL] != 1.0f || m_audio_items.limiter[RIGHTCHANNEL] != 1.0f);
         for (int i = 0; i < m_validSamples; i++) {
             if (settings.VU_LEVEL) calculateVUlevel(&m_outBuff[i * 2]);
-            if (settings.IIR_FILTER) IIR_filter(&m_outBuff[i * 2]);
+            if (settings.IIR_FILTER && eqActive) IIR_filter(&m_outBuff[i * 2]);
             if (applyGain) Gain(&m_outBuff[i * 2]);
         }
     }
@@ -3598,7 +3637,10 @@ void IRAM_ATTR Audio::playChunk() {
         m_plCh.sourceBuff = m_outBuff.get();
     }
 
+    diagMax(m_diag.maxProcUs, phaseStartUs);
+    phaseStartUs = esp_timer_get_time();
     audio_process_i2s(m_plCh.sourceBuff, m_validSamples, &continueI2S);
+    diagMax(m_diag.maxHookUs, phaseStartUs);
     //------------------------------------------------------------------------------------------------------
     if (!continueI2S) {
         m_validSamples = 0;
@@ -3608,14 +3650,16 @@ void IRAM_ATTR Audio::playChunk() {
     //------------------------------------------------------------------------------------------------------
 
 i2swrite:
+    phaseStartUs = esp_timer_get_time();
     m_plCh.err = i2s_channel_write(m_i2s_tx_handle, m_plCh.sourceBuff + m_plCh.count, m_validSamples * BYTES_PER_STEREOFRAME, &m_plCh.i2s_bytesConsumed, 5);
+    diagMax(m_diag.maxI2sUs, phaseStartUs);
 
     if (m_plCh.err == ESP_ERR_INVALID_ARG) AUDIO_LOG_ERROR("NULL pointer or this handle is not tx handle");
     // if (m_plCh.err == ESP_ERR_TIMEOUT) AUDIO_LOG_ERROR("Writing timeout, no writing event received from ISR within ticks_to_wait");
     if (m_plCh.err == ESP_ERR_INVALID_STATE) AUDIO_LOG_ERROR("I2S is not ready to write");
 
     m_validSamples -= m_plCh.i2s_bytesConsumed / BYTES_PER_STEREOFRAME;
-
+    if (m_plCh.i2s_bytesConsumed) diagWrite();
     if (m_validSamples < 0) {
         AUDIO_LOG_ERROR("valid samples counter is negative: {}", m_validSamples);
         m_validSamples = 0;
@@ -3629,6 +3673,7 @@ i2swrite:
 
 exit:
     xSemaphoreGive(mutex_playChunk);
+    diagMax(m_diag.maxChunkUs, chunkStartUs);
     return;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
@@ -4954,7 +4999,14 @@ void Audio::playAudioData() {
     } // guard, play samples first
     //--------------------------------------------------------------------------------
     m_pad.count = 0;
-    m_pad.bytesToDecode = InBuff.readSpace();
+    {
+        const int64_t bufStartUs = esp_timer_get_time();
+        m_pad.bytesToDecode = InBuff.readSpace();
+        diagMax(m_diag.maxBufUs, bufStartUs);
+        const uint32_t filled = static_cast<uint32_t>(InBuff.bufferFilled());
+        if (filled < m_diag.minFill) m_diag.minFill = filled;
+        if (m_pad.bytesToDecode < InBuff.getMaxBlockSize()) m_diag.starvedIters++; // not enough input data for a frame
+    }
     m_pad.bytesDecoded = 0;
 
     if (m_f_firstPlayCall) {
@@ -4976,7 +5028,9 @@ void Audio::playAudioData() {
     if (m_streamType == ST_WEBSTREAM || m_playlistFormat == FORMAT_M3U8) isStream = true;
     if (!isFile && !isStream) return;
 
+    const int64_t lockStartUs = esp_timer_get_time();
     xSemaphoreTake(mutex_audioTaskIsDecoding, 1 * configTICK_RATE_HZ);
+    diagMax(m_diag.maxLockUs, lockStartUs);
     {
         m_pad.bytesDecoded = 0;
         if (isFile) {
@@ -5025,7 +5079,9 @@ void Audio::playAudioData() {
         }
 
         if (m_pad.bytesDecoded > 0) {
+            const int64_t bufStartUs = esp_timer_get_time();
             InBuff.bytesWasRead(m_pad.bytesDecoded);
+            diagMax(m_diag.maxBufUs, bufStartUs);
             m_audioDataReadPtr += m_pad.bytesDecoded;
         }
     }
@@ -5821,8 +5877,8 @@ void Audio::setDecoderItems() {
     uint32_t decoderBitRate = m_decoder->getBitRate();
     if (!m_nominal_bitrate && decoderBitRate > 0) {
         m_nominal_bitrate = decoderBitRate;
-        info(*this, evt_bitrate, "%i", m_nominal_bitrate);
-        info(*this, evt_info, "Bitrate (b/s): %lu", m_nominal_bitrate);
+        info(*this, evt_bitrate, "{}", m_nominal_bitrate);
+        info(*this, evt_info, "Bitrate (b/s): {}", m_nominal_bitrate);
     }
     // Módosítás vége
     if (m_decoder->arg1()) info(*this, evt_info, "{}", m_decoder->arg1());
@@ -5925,6 +5981,7 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
     int                   res = 0;
     int                   bytesDecoded = 0;
     const char*           st = NULL;
+    int64_t               decodeStartUs = 0;
     std::vector<uint32_t> vec;
     uint16_t              samples_out = 0;
     if (m_validSamples) { goto exit; } // nothing to decode, next round
@@ -5949,7 +6006,9 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
     if (!m_f_decode_ready) return 0;                                        // find sync first
 
     //-----------------------------------------------------------------
+    decodeStartUs = esp_timer_get_time();
     res = m_decoder->decode(data, &m_sbyt.bytesLeft, m_outBuff.get());
+    m_diag.blockUs += static_cast<uint32_t>(esp_timer_get_time() - decodeStartUs);
     bytesDecoded = len - m_sbyt.bytesLeft;
     //-----------------------------------------------------------------
 
@@ -6034,6 +6093,11 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
         setDecoderItems();
     }
     samples_out = m_validSamples;
+    if (m_validSamples) { // one output block is ready
+        if (m_diag.blockUs > m_diag.maxBlockUs) m_diag.maxBlockUs = m_diag.blockUs;
+        m_diag.blockUs = 0;
+        m_diag.blocks++;
+    }
 
 exit:
     m_curSample = 0;
@@ -7858,25 +7922,34 @@ const char* Audio::getVersion() {
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 bool Audio::get_info() {
-    if (m_info_queue.e.size() == 0) return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_info);
+        if (m_info_queue.e.size() == 0) return false;
+    }
     msg_t i = {0};
-    while (m_info_queue.e.size()) {
-        ps_ptr<char> msg = m_info_queue.msg.back();
-        i.msg = msg.c_get();
-        i.e = (event_t)m_info_queue.e.back();
-        ps_ptr<char> evtstr = m_info_queue.s.back();
-        i.s = evtstr.c_get();
-        i.arg1 = m_info_queue.arg1.back();
-        i.arg2 = m_info_queue.arg2.back();
-        i.i2s_num = m_i2s_items.i2s_num;
-        i.vec = m_info_queue.vec.back();
+    while (true) {
+        ps_ptr<char> msg;
+        ps_ptr<char> evtstr;
+        { // info() fills the queue from other tasks, so it may only be touched under the lock; the callback runs outside of it
+            std::lock_guard<std::mutex> lock(mutex_info);
+            if (m_info_queue.e.size() == 0) break;
+            msg = m_info_queue.msg.back();
+            i.e = (event_t)m_info_queue.e.back();
+            evtstr = m_info_queue.s.back();
+            i.arg1 = m_info_queue.arg1.back();
+            i.arg2 = m_info_queue.arg2.back();
+            i.vec = m_info_queue.vec.back();
 
-        m_info_queue.msg.pop_back();
-        m_info_queue.e.pop_back();
-        m_info_queue.s.pop_back();
-        m_info_queue.arg1.pop_back();
-        m_info_queue.arg2.pop_back();
-        m_info_queue.vec.pop_back();
+            m_info_queue.msg.pop_back();
+            m_info_queue.e.pop_back();
+            m_info_queue.s.pop_back();
+            m_info_queue.arg1.pop_back();
+            m_info_queue.arg2.pop_back();
+            m_info_queue.vec.pop_back();
+        }
+        i.msg = msg.c_get();
+        i.s = evtstr.c_get();
+        i.i2s_num = m_i2s_items.i2s_num;
         audio_info_callback(i);
     }
     return true;
@@ -8083,6 +8156,9 @@ void Audio::startAudioTask() {
     AUDIO_LOG_INFO("start audio task.");
     m_f_audioTaskIsRunning = true;
 
+    const esp_err_t hookErr = esp_register_freertos_tick_hook_for_cpu(sampleAudioWake, m_audioTaskCoreId);
+    m_wakeHookRegistered = hookErr == ESP_OK;
+    if (!m_wakeHookRegistered) AUDIO_LOG_WARN("Audio wake sampling unavailable: {}", esp_err_to_name(hookErr));
     m_audioTaskHandle = xTaskCreateStaticPinnedToCore(&Audio::audioTaskWrapper, /* Function to implement the task */
                                                       "PeriodicTask",           /* Name of the task */
                                                       AUDIO_STACK_SIZE,         /* Stack size in words */
@@ -8106,6 +8182,11 @@ void Audio::stopAudioTask() {
         vTaskDelete(m_audioTaskHandle);
         m_audioTaskHandle = nullptr;
     }
+    if (m_wakeHookRegistered) {
+        esp_deregister_freertos_tick_hook_for_cpu(sampleAudioWake, m_audioTaskCoreId);
+        m_wakeHookRegistered = false;
+        wakeSampling = false;
+    }
     xSemaphoreGive(mutex_audioTask);
 }
 
@@ -8116,7 +8197,21 @@ void Audio::audioTaskWrapper(void* param) {
 
 void Audio::audioTask() {
     while (m_f_audioTaskIsRunning) {
+        const int64_t sleepStartUs = esp_timer_get_time();
+        wakeTicks = 0;
+        longestRun = 0;
+        wakeSampling = m_wakeHookRegistered;
         vTaskDelay(1 / portTICK_PERIOD_MS); // periodically every x ms
+        wakeSampling = false;
+        const uint32_t wakeUs = static_cast<uint32_t>(esp_timer_get_time() - sleepStartUs);
+        if (wakeUs > m_diag.maxWakeUs) {
+            m_diag.maxWakeUs = wakeUs;
+            m_diag.wakeTicks = wakeTicks;
+            m_diag.wakeRun = longestRun;
+            if (longestRun) {
+                for (size_t i = 0; i < sizeof(longestTask); ++i) m_diag.wakeTask[i] = longestTask[i];
+            }
+        }
         if (m_f_I2S_init) performAudioTask();
     }
     vTaskDelete(nullptr); // Delete this task
@@ -8125,9 +8220,13 @@ void Audio::audioTask() {
 void Audio::performAudioTask() {
     if (m_decoder) {
         xSemaphoreTake(mutex_audioTask, 0.3 * configTICK_RATE_HZ);
+        const int64_t iterStartUs = esp_timer_get_time();
         playAudioData();
+        const uint32_t iterUs = static_cast<uint32_t>(esp_timer_get_time() - iterStartUs);
+        if (iterUs > m_diag.maxIterUs) m_diag.maxIterUs = iterUs;
         xSemaphoreGive(mutex_audioTask);
         gain_ramp();
+        diagReport();
         return;
     } else {
         int32_t c[2] = {0};
@@ -8136,6 +8235,52 @@ void Audio::performAudioTask() {
         vTaskDelay(20);
         return;
     }
+}
+// —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+// Timing diagnostics: the DMA buffer holds only dma_desc_num * dma_frame_num frames. When the time between two I2S writes
+// (decode + task scheduling) gets close to that, the music breaks up although the input buffer is full.
+void Audio::diagWrite() {
+    const int64_t now = esp_timer_get_time();
+    if (m_diag.lastWriteUs) {
+        const int64_t gap = now - m_diag.lastWriteUs;
+        if (gap < 2000000 && gap > m_diag.maxGapUs) m_diag.maxGapUs = static_cast<uint32_t>(gap); // longer is a pause or a new stream
+    }
+    m_diag.lastWriteUs = now;
+}
+
+void Audio::diagReport() {
+    const uint32_t nowMs = millis();
+    if (nowMs - m_diag.windowStartMs < 10000) return;
+    m_diag.windowStartMs = nowMs;
+    const uint32_t sampleRate = m_i2s_items.sampleRate;
+    if (sampleRate && m_diag.blocks) {
+        const uint32_t dmaMs = m_i2s_chan_cfg.dma_desc_num * m_i2s_chan_cfg.dma_frame_num * 1000UL / sampleRate;
+        const uint32_t gapMs = m_diag.maxGapUs / 1000;
+        const uint32_t decodeMs = m_diag.maxBlockUs / 1000;
+        if (gapMs * 10 > dmaMs * 6 || decodeMs * 10 > dmaMs * 6) {
+            info(*this, evt_info, "audio timing: write gap max {} ms, decode max {} ms, DMA buffer {} ms, task wake max {} ms, iteration max {} ms (chunk {} ms: lock {}, proc {}, hook {}, i2s {}; lock {} ms, buffer {} ms), input min {} KB, starved {}{}",
+                 gapMs, decodeMs, dmaMs, m_diag.maxWakeUs / 1000, m_diag.maxIterUs / 1000, m_diag.maxChunkUs / 1000, m_diag.maxPcLockUs / 1000, m_diag.maxProcUs / 1000, m_diag.maxHookUs / 1000, m_diag.maxI2sUs / 1000,
+                 m_diag.maxLockUs / 1000, m_diag.maxBufUs / 1000, m_diag.minFill / 1024, m_diag.starvedIters, gapMs >= dmaMs ? ", UNDERRUN" : "");
+            if (m_wakeHookRegistered && m_diag.maxWakeUs / 1000 >= dmaMs) {
+                info(*this, evt_info, "audio wake: core {}, {} ms, {} ticks, longest sampled task: {} ({} consecutive ticks)",
+                     m_audioTaskCoreId, m_diag.maxWakeUs / 1000, m_diag.wakeTicks, m_diag.wakeRun ? m_diag.wakeTask : "not sampled", m_diag.wakeRun);
+            }
+        }
+    }
+    m_diag.maxGapUs = 0;
+    m_diag.maxBlockUs = 0;
+    m_diag.maxWakeUs = 0;
+    m_diag.maxIterUs = 0;
+    m_diag.maxChunkUs = 0;
+    m_diag.maxLockUs = 0;
+    m_diag.maxBufUs = 0;
+    m_diag.maxPcLockUs = 0;
+    m_diag.maxProcUs = 0;
+    m_diag.maxHookUs = 0;
+    m_diag.maxI2sUs = 0;
+    m_diag.minFill = UINT32_MAX;
+    m_diag.starvedIters = 0;
+    m_diag.blocks = 0;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 uint32_t Audio::getHighWatermark() {

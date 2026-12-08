@@ -44,7 +44,7 @@
 #    define ESP_ARDUINO_3 1
 #endif
 
-#define CONFIG_VERSION 11
+#define CONFIG_VERSION 12
 #define BT_ALIAS_LENGTH 32
 
 enum playMode_e : uint8_t { // DLNA mod
@@ -164,8 +164,8 @@ struct config_t {
     uint8_t  lastSSID;
     bool     audioinfo;
     uint8_t  smartstart;
-    int8_t   tzHour;
-    int8_t   tzMin;
+    int8_t   tzHour; // legacy fixed offset: kept for the EEPROM layout and the migration to tzRule
+    int8_t   tzMin;  // legacy, see tzHour
     bool     vumeter;
     bool     vuBidirectional;
     uint8_t  softapdelay;
@@ -234,6 +234,7 @@ struct config_t {
     bool    btAutoConnect;
     bool    showSsid;
     int8_t  btSourceTrimDb;
+    char    tzRule[48]; // POSIX TZ rule, includes the daylight saving switch
 };
 static_assert(EEPROM_START + sizeof(config_t) <= EEPROM_SIZE, "Configuration exceeds EEPROM capacity");
 #if IR_PIN != 255
@@ -389,8 +390,7 @@ class Config {
         saveValue(&store.lastStation, newstation);
     }
     char*    stationByNum(uint16_t num);
-    void     setTimezone(int8_t tzh, int8_t tzm);
-    uint16_t getTimezoneOffset();
+    bool     setTimezoneRule(const char* rule);
     void     setBrightness(bool dosave = false);
     void     setDspOn(bool dspon, bool saveval = true);
     void     sleepForAfter(uint16_t sleepfor, uint16_t sleepafter = 0);

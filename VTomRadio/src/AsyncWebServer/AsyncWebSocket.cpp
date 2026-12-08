@@ -547,11 +547,13 @@ void AsyncWebSocketClient::_queueMessage(AsyncWebSocketMessage *dataMessage){
     return;
   }
   if(_messageQueue.length() >= WS_MAX_QUEUED_MESSAGES){
-      ets_printf("ERROR: Too many messages queued\n");
+      ets_printf("[WEBSOCKET] client #%u: send queue full (%u), closing\n",
+                 (unsigned)_clientId, (unsigned)WS_MAX_QUEUED_MESSAGES);
       delete dataMessage;
-  } else {
-      _messageQueue.add(dataMessage);
+      close(1013, "Send queue full");
+      return;
   }
+  _messageQueue.add(dataMessage);
   if(_client->canSend())
     _runQueue();
 }
@@ -567,6 +569,7 @@ void AsyncWebSocketClient::_queueControl(AsyncWebSocketControl *controlMessage){
 void AsyncWebSocketClient::close(uint16_t code, const char * message){
   if(_status != WS_CONNECTED)
     return;
+  _status = WS_DISCONNECTING;
   if(code){
     uint8_t packetLen = 2;
     if(message != NULL){
@@ -659,16 +662,17 @@ void AsyncWebSocketClient::_onData(void *pbuf, size_t plen){
     } else if((datalen + _pinfo.index) == _pinfo.len){
       _pstate = 0;
       if(_pinfo.opcode == WS_DISCONNECT){
-        if(datalen){
+        if(datalen >= 2){
           uint16_t reasonCode = (uint16_t)(data[0] << 8) + data[1];
           char * reasonString = (char*)(data+2);
           if(reasonCode > 1001){
-            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, strlen(reasonString));
+            _server->_handleEvent(this, WS_EVT_ERROR, (void *)&reasonCode, (uint8_t*)reasonString, datalen - 2);
           }
         }
         if(_status == WS_DISCONNECTING){
           _status = WS_DISCONNECTED;
           _client->close(true);
+          return;
         } else {
           _status = WS_DISCONNECTING;
           _client->ackLater();
