@@ -1,5 +1,7 @@
 # VTom Radio - ESP32-S3 alapú internetes rádió
-<img src="images/fokep.png" alt="Projekt logó" width="800">
+<p align="left">
+  <img src="images/fokep.png" alt="Projekt logo" height="320">
+</p>
 
 ### A program alapja ёRadio v0.9.720 https://github.com/e2002/yoradio   
 Főbb változtatások:
