@@ -37,6 +37,8 @@ Forrás: [ESP-IDF 5.5.2 rendszerfeladatok](https://docs.espressif.com/projects/e
 
 ## Hogyan olvasd a FLAC-naplót?
 
+Az `audio timing` és `audio wake` sorok alapból ki vannak kapcsolva. Ha szükséged van rájuk, a [myoptions.h](../VTomRadio/myoptions.h) fájlban vedd ki a `//` jelet a `#define AUDIO_TIMING_LOG` elől, majd fordítsd újra és töltsd fel a firmware-t. A kapcsoló nem érinti az I²S-hibákat és a `STOP from` naplót.
+
 - **Magas `starved`, rövid `task wake`:** a dekóder fut, de nincs elég olvasható bemenet. A FLAC-útvonal 65 535 bájtos olvasási küszöbe miatt ez már 52–54 KiB-os puffernél is előfordulhat. Az 1-es magon a kijelző és a puffertöltés osztozik, de a számláló önmagában nem különíti el a lassú hálózatot a késve kiszolgált olvasástól.
 - **`starved 0`, hosszú `task wake`:** volt bemenet; a dekódolás ütemezését és az I²S-írások közti szünetet érdemes nézni. Az `audio wake` a mintavétel helyét és az ott látott feladatot jelzi, nem CPU-kihasználtsági százalékot.
 - **Váratlan STOP:** az alulcsordulás nem azonos a leállítási kéréssel. A `STOP from` sor a leállítást kezdeményező kódhelyet mutatja.

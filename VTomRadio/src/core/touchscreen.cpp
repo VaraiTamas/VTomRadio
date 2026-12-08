@@ -275,6 +275,7 @@ void TouchScreen::loop() {
                     if (consumedByPlugin) {
                         // Csak a fény jön vissza, a zene nem áll meg
                     } else {
+                        Serial.printf("TOUCH stop x=%d y=%d ticks=%ld\n", _oldTouchX, _oldTouchY, pressTicks);
                         onBtnClick(EVT_BTNCENTER); // STOP / START toggle
                     }
                 }

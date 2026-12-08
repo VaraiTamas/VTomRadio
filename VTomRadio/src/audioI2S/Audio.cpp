@@ -24,6 +24,7 @@ char audioI2SVers[] = "\
 #include "psram_unique_ptr.hpp"
 #include "vorbis_decoder/vorbis_decoder.h"
 #include "wav_decoder/wav_decoder.h"
+#include "../core/options.h"
 
 // constants
 constexpr size_t m_frameSizeWav = 4096;
@@ -8252,6 +8253,7 @@ void Audio::diagReport() {
     const uint32_t nowMs = millis();
     if (nowMs - m_diag.windowStartMs < 10000) return;
     m_diag.windowStartMs = nowMs;
+#ifdef AUDIO_TIMING_LOG
     const uint32_t sampleRate = m_i2s_items.sampleRate;
     if (sampleRate && m_diag.blocks) {
         const uint32_t dmaMs = m_i2s_chan_cfg.dma_desc_num * m_i2s_chan_cfg.dma_frame_num * 1000UL / sampleRate;
@@ -8267,6 +8269,7 @@ void Audio::diagReport() {
             }
         }
     }
+#endif
     m_diag.maxGapUs = 0;
     m_diag.maxBlockUs = 0;
     m_diag.maxWakeUs = 0;

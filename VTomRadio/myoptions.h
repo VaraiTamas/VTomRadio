@@ -17,6 +17,7 @@
 
 // #define HEAP_DBG
 // #define BT_DEBUG  // Bluetooth diagnostics; INFO needs CORE_DEBUG_LEVEL >= 3, UART tracing >= 4
+// #define AUDIO_TIMING_LOG  // Report I2S timing and task wake delays without changing other audio logs.
 
 /* Itt tudod beállítani a program nyelvét
    You can set the program language here.
