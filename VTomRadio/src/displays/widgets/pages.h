@@ -29,6 +29,7 @@ class Pager{
     Page& addPage(Page* page, bool setNow = false);
     bool removePage(Page* page);
     void setPage(Page* page, bool black=false);
+    void redraw();
   private:
     std::list<Page*> _pages;
     

@@ -627,6 +627,16 @@ void Display::invalidateThemeWidgets() {
     if (_btwidget) { _btwidget->invalidate(); }
 }
 
+void Display::_redrawScreen() {
+#    if LVGL_UI_AVAILABLE
+    if (lvgl_ui::active()) {
+        lvgl_ui::refresh();
+        return;
+    }
+#    endif
+    _pager->redraw();
+}
+
 void Display::loop() {
     static uint32_t lastNetworkInfoSwitchMs = 0;
     static bool networkInfoSwitchStarted = false;
@@ -801,6 +811,7 @@ void Display::loop() {
                     break;
 
                 case INVALIDATETHEMEWIDGETS: invalidateThemeWidgets(); break;
+                case REDRAWSCREEN: _redrawScreen(); break;
 
                 // (MB) update screen
                 case UPDPROGRESS: _updProgress(request.payload); break;

@@ -128,6 +128,8 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a>  
 
+## v0.3.7
+- Képernyőkép mentésének lehetősége a webes felületen. 
 ## v0.3.6
 - TLS pufferek a PSRAM-ban kerülnek, ha van lehetőség. https kapcsolat esetén a memóriahatékonyság javul. (by Maciej Bednarski)
 - Audio task stack 6144 a 3500 helyett. Most mivel a TLS pufferek a PSRAM-ban vannak, így van lehetőség a növelésre. (by Maciej Bednarski)
@@ -142,6 +144,7 @@ Némítás közben a lábléc hangerő widgetjében a hangszóró ikon át van h
 - A CLOCK TTS egyes esetekben újraindulást okozott hiba javítása.
 ## v0.3.5   
 - Időjárás átállítása OpenWeatherMap -ről Open-Meteo -ra    
+
 Az OpenWeatherMap regisztrációt és API-kulcsot igényelt. Az Open-Meteo kulcs nélkül, sima HTTP-n elérhető, így a felhasználónak nem kell semmit beállítania a koordinátákon kívül.
 ## v0.3.4
 - Bitrate widget villogás hibájának javítása.

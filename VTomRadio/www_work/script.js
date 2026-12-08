@@ -1678,6 +1678,7 @@ function continueLoading(mode){
           case "fwupdate": window.location.href=`http://${hostname}/update.html`; break;
           case "webboard": window.location.href=`http://${hostname}/webboard`; break;
           case "themeeditor": window.location.href=`http://${hostname}/theme-editor.html`; break;
+          case "screenshot": window.location.href=`http://${hostname}/screenshot.html`; break;
           case "btsettings":
             if (typeof btSupported !== 'undefined' && btSupported) window.location.href='bt.html';
             break;

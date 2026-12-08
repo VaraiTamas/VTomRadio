@@ -100,6 +100,7 @@ class Display {
     void    _setRSSI(int rssi);
     void    _updateBootSprite(int ssidIndex);
     void    _refreshThemeColors();
+    void    _redrawScreen();
     // (MB) update screen with a progress bar
     Page*          _updPage = nullptr;
     textBoxWidget *_updTitle = nullptr, *_updWhat = nullptr, *_updPct = nullptr, *_updWarn = nullptr;

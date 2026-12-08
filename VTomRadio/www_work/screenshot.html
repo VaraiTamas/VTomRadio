@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>VTom Radio - Screenshot</title>
+  <link rel="stylesheet" href="theme.css" type="text/css" />
+  <link rel="stylesheet" href="style.css" type="text/css" />
+  <style>
+    body { margin: 0; }
+
+    .shot-page {
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 0 12px 12px 12px;
+    }
+
+    .shot-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      align-items: center;
+      gap: 10px;
+      margin: 10px 0;
+    }
+
+    .shot-actions .fb {
+      flex: 0 0 auto;
+      margin: 0;
+    }
+
+    .shot-view {
+      display: flex;
+      justify-content: center;
+      padding: 8px;
+      background: var(--odd-bg-color);
+      border: 1px solid var(--section-border);
+      border-radius: 4px;
+    }
+
+    #shotCanvas {
+      max-width: 100%;
+      height: auto;
+      background: #000;
+    }
+
+    .shot-status {
+      min-height: 24px;
+      color: #8fb1d5;
+      padding: 6px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .shot-status.error { color: #ff8e8e; }
+
+    #busy {
+      display: none;
+      font-size: 20px;
+      animation: shot-flip 1.2s ease-in-out infinite;
+    }
+
+    #busy.on { display: inline-block; }
+
+    @keyframes shot-flip {
+      0% { transform: rotate(0deg); }
+      50% { transform: rotate(180deg); }
+      100% { transform: rotate(180deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="shot-page">
+    <div id="logo" class="ls"></div>
+    <h2 class="pagetitle" style="padding:0;">Screenshot</h2>
+    <div class="shot-actions">
+      <button class="fb local" id="refreshBtn">Refresh</button>
+      <button class="fb local" id="saveBtn">Save as...</button>
+      <button class="fb local" id="backBtn">Back to settings</button>
+    </div>
+    <div class="shot-status"><span id="busy">&#8987;</span><span id="status"></span></div>
+    <div class="shot-view"><canvas id="shotCanvas" width="320" height="240"></canvas></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("shotCanvas");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const busyEl = document.getElementById("busy");
+    const refreshBtn = document.getElementById("refreshBtn");
+    let width = 0;
+    let height = 0;
+    let busy = false;
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function setStatus(text, isError) {
+      statusEl.textContent = text || "";
+      statusEl.parentElement.classList.toggle("error", !!isError);
+    }
+
+    function setBusy(on) {
+      busy = on;
+      busyEl.classList.toggle("on", on);
+      refreshBtn.disabled = on;
+    }
+
+    async function startCapture() {
+      const resp = await fetch("/screen/start", { cache: "no-store" });
+      if (!resp.ok) throw new Error(resp.status === 500 ? "Not enough memory on the device" : "Capture start failed");
+      const info = await resp.json();
+      width = info.w;
+      height = info.h;
+      canvas.width = width;
+      canvas.height = height;
+      // The device repaints the whole screen into the capture buffer after start.
+      await sleep(900);
+    }
+
+    async function fetchFrame() {
+      const resp = await fetch("/screen/frame", { cache: "no-store" });
+      if (resp.status === 409) return null;
+      if (!resp.ok) throw new Error("Frame download failed");
+      return new Uint8Array(await resp.arrayBuffer());
+    }
+
+    // Frame format: runs of [RGB565 little endian][run length 1..255].
+    function drawFrame(bytes) {
+      const image = ctx.createImageData(width, height);
+      const out = image.data;
+      const total = width * height;
+      let px = 0;
+      for (let i = 0; i + 2 < bytes.length && px < total; i += 3) {
+        const v = bytes[i] | (bytes[i + 1] << 8);
+        const r5 = (v >> 11) & 31;
+        const g6 = (v >> 5) & 63;
+        const b5 = v & 31;
+        const r = (r5 << 3) | (r5 >> 2);
+        const g = (g6 << 2) | (g6 >> 4);
+        const b = (b5 << 3) | (b5 >> 2);
+        for (let n = bytes[i + 2]; n > 0 && px < total; n--, px++) {
+          const o = px * 4;
+          out[o] = r;
+          out[o + 1] = g;
+          out[o + 2] = b;
+          out[o + 3] = 255;
+        }
+      }
+      if (px !== total) throw new Error("Incomplete frame");
+      ctx.putImageData(image, 0, 0);
+    }
+
+    async function grab() {
+      if (busy) return;
+      setBusy(true);
+      setStatus("Loading...", false);
+      try {
+        let bytes = width ? await fetchFrame() : null;
+        if (!bytes) {
+          await startCapture();
+          bytes = await fetchFrame();
+        }
+        if (!bytes) throw new Error("Capture is not running");
+        try {
+          drawFrame(bytes);
+        } catch (err) {
+          // Screen size may have changed (flip): restart once with fresh dimensions.
+          await startCapture();
+          bytes = await fetchFrame();
+          if (!bytes) throw err;
+          drawFrame(bytes);
+        }
+        setStatus(width + " x " + height, false);
+      } catch (err) {
+        setStatus(err.message, true);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function saveImage() {
+      if (!width) return;
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const pad = (n) => String(n).padStart(2, "0");
+        const now = new Date();
+        const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + "-" + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "vtomradio-" + stamp + ".png";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }, "image/png");
+    }
+
+    refreshBtn.addEventListener("click", grab);
+    document.getElementById("saveBtn").addEventListener("click", saveImage);
+    document.getElementById("backBtn").addEventListener("click", () => { window.location.href = "/settings.html"; });
+
+    // Frees the capture buffer on the device when leaving the page.
+    window.addEventListener("pagehide", () => navigator.sendBeacon("/screen/stop"));
+
+    fetch("logo.svg", { cache: "no-store" })
+      .then((resp) => resp.ok ? resp.text() : "")
+      .then((svg) => { if (svg) document.getElementById("logo").innerHTML = svg; });
+
+    grab();
+  </script>
+</body>
+</html>

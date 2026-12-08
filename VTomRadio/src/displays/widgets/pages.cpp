@@ -41,6 +41,17 @@ void Pager::setPage(Page* page, bool black){
   VuWidget::setLabelsDrawn(false); // A következő megjelenésnél újrarajzolja az L R feliratot.
 }
 
+// Repaints the currently visible pages from scratch (used to fill the screen capture buffer).
+void Pager::redraw(){
+  std::list<Page*> visible;
+  for(const auto& p: _pages) if(p->isActive()) visible.push_back(p);
+  if(visible.empty()) return;
+  for(const auto& p: _pages) p->setActive(false);
+  dsp.clearDsp(false);
+  for(const auto& p: visible) p->setActive(true);
+  VuWidget::setLabelsDrawn(false);
+}
+
 
 
 /*******************************************************/

@@ -10,6 +10,7 @@
 #endif
 
 #include "../../core/options.h"
+#include "screen_capture.h"
 
 // Default SPI clocks for LovyanGFX bus.
 // Keep known-good defaults; override in myoptions.h when tuning signal integrity.
@@ -31,7 +32,7 @@
 
 template <typename TPanel>
 class LGFX_Base : public lgfx::LGFX_Device {
-  TPanel _panel;
+  CapturePanel<TPanel> _panel;
   lgfx::Bus_SPI _bus;
 
 #if TS_MODEL == TS_MODEL_XPT2046

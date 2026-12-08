@@ -17,6 +17,7 @@
 #include "timekeeper.h"
 #include "fs_api_http.h"
 #include "../displays/widgets/widgetsconfig.h"
+#include "../displays/lgfx/screen_capture.h"
 
 #ifdef USE_DLNA  //DLNA mod
   #include "../dlna/dlna_index.h"
@@ -957,6 +958,48 @@ bool NetServer::begin(bool quiet) {
     request->send(response);
   });
 
+#ifdef SCREEN_CAPTURE_AVAILABLE
+  // Screen capture: the frame buffer is only allocated between /screen/start and /screen/stop (or idle timeout).
+  webserver.on("/screen/start", HTTP_GET, [](AsyncWebServerRequest *request) {
+    AsyncWebServerResponse *response;
+    if (screenCapture.start(display.width(), display.height())) {
+      display.putRequest(REDRAWSCREEN);
+      response = request->beginResponse(200, "application/json", String("{\"w\":") + screenCapture.width() + ",\"h\":" + screenCapture.height() + "}");
+    } else {
+      response = request->beginResponse(500, "application/json", "{\"error\":\"not enough memory\"}");
+    }
+    response->addHeader("Cache-Control", "no-store");
+    request->send(response);
+  });
+  webserver.on("/screen/frame", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (!screenCapture.enabled()) {
+      request->send(409, "application/json", "{\"error\":\"capture not started\"}");
+      return;
+    }
+    screenCapture.touch();
+    size_t total = 0;
+    std::shared_ptr<uint8_t> frame = screenCapture.snapshot(total);
+    if (!frame) {
+      request->send(503, "application/json", "{\"error\":\"not enough memory\"}");
+      return;
+    }
+    AsyncWebServerResponse *response = request->beginResponse(
+      "application/octet-stream", total,
+      [frame, total](uint8_t *buffer, size_t maxLen, size_t index) -> size_t {
+        if (index >= total) return 0;
+        size_t len = std::min(maxLen, total - index);
+        memcpy(buffer, frame.get() + index, len);
+        return len;
+      });
+    response->addHeader("Cache-Control", "no-store");
+    request->send(response);
+  });
+  webserver.on("/screen/stop", HTTP_ANY, [](AsyncWebServerRequest *request) {
+    screenCapture.stop();
+    request->send(200, "application/json", "{\"ok\":true}");
+  });
+#endif
+
 #if IR_PIN != 255
   webserver.on("/ircodes.csv", HTTP_GET, [](AsyncWebServerRequest *request) {
     AsyncWebServerResponse *response = request->beginResponse(200, "text/csv", buildIrCodesCsv());
@@ -1243,6 +1286,9 @@ void NetServer::processQueue() {
           }
 #if defined(LCD_I2C) || defined(DSP_OLED)
           APPEND_GROUP("group_oled");
+#endif
+#ifdef SCREEN_CAPTURE_AVAILABLE
+          APPEND_GROUP("group_screenshot");
 #endif
 #if !defined(HIDE_VU) && !defined(DUMMYDISPLAY)
           APPEND_GROUP("group_vu");
@@ -1553,6 +1599,9 @@ void NetServer::loop() {
   }
   processQueue();
   updateWifiScanCache();
+#ifdef SCREEN_CAPTURE_AVAILABLE
+  if (screenCapture.idleFor(120000)) screenCapture.stop();
+#endif
   websocket.cleanupClients();
   switch (importRequest) {
     case IMPL:
