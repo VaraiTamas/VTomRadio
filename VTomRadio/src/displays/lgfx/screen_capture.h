@@ -54,6 +54,17 @@ template <typename TPanel>
 class CapturePanel : public TPanel {
     bool _nested = false;
 
+  protected:
+    // Without a reset pin (TFT_RST -1) LovyanGFX never resets the panel, so a software restart of the radio
+    // could not repair a panel left in a wrong state (white or black screen until power-off).
+    // Software reset (SWRESET) first, then the panel's own init lists.
+    const uint8_t* getInitCommands(uint8_t listno) const override {
+        static constexpr uint8_t swreset[] = {0x01, 0 + TPanel::CMD_INIT_DELAY, 150, 0xFF, 0xFF};
+        if (this->_cfg.pin_rst >= 0) { return TPanel::getInitCommands(listno); }
+        if (listno == 0) { return swreset; }
+        return TPanel::getInitCommands(listno - 1);
+    }
+
   public:
     void setWindow(uint_fast16_t xs, uint_fast16_t ys, uint_fast16_t xe, uint_fast16_t ye) override {
         if (screenCapture.enabled() && !_nested) screenCapture.setWindow(xs, ys, xe, ye);
