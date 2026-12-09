@@ -80,10 +80,6 @@ https://www.aliexpress.com/item/1005008473117765.html
 https://www.aliexpress.com/item/1005006345065523.html
 
 
-## USB Bluetooth Transmiter
-- KN330 3 in 1 Bluetooth 5.0 Transmitter Receiver USB EDR Adapter Dongle 3.5mm AUX RCA for TV PC Headphones Home Stereo Car HIFI  
-https://www.aliexpress.com/item/1005009252961710.html
-
 ## Optocoupler Isolation Relay Module Board (optional)
 - 3.3V 1 Channel Relay Module High And Low Level Trigger Dual Optocoupler Isolation Relay Module Board
 https://www.aliexpress.com/item/1005005514531757.html
