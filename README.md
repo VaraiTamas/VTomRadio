@@ -113,7 +113,7 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
 ## PCB nyomtatott aramkor:
 - A PCB nyomtatott áramkörök a VTom Radio projekthez készültek. Az összeállításhoz szükséges leírásokat, kapcsolási rajzot, alkatrészlistát és a nyomtatott áramkör tervrajzát verziótól függően a PCB mappában találod.  
  [PCB_2026_06_21](PCB/PCB_2026_06_21/readme.md)  
- [PCB_2026_11_07](PCB/PCB_2026_11_07/readme.md) (Bluetooth funkcióval!)
+ [PCB_2026_11_07-12_01](PCB/PCB_2026_11_07-12_01/readme.md) (Bluetooth funkcióval!)
 
 ## 3D nyomtatasi tervek
 - IPS 4.0 Inch, SPI, ILI9488 Factory TFT LCD 480*320, 14 Pin Electronic Board  

@@ -1161,6 +1161,11 @@ error:
 #ifdef DRM
     hDecoder->error_state = ERROR_STATE_INIT;
 #endif
+    /* element mismatch (error 21): the frame is skipped and the decoder state stays intact, the caller switches to another decoder */
+    if (hInfo->error == 21) {
+        faad_endbits(&ld);
+        return NULL;
+    }
     /* reset filterbank state */
     for (i = 0; i < MAX_CHANNELS; i++) {
         if (hDecoder->fb_intermed[i] != NULL) { memset(hDecoder->fb_intermed[i], 0, hDecoder->frameLength * sizeof(real_t)); }
@@ -7679,8 +7684,7 @@ void NeaacDecoder::decode_sce_lfe(NeAACDecStruct* hDecoder, NeAACDecFrameInfo* h
        can become 2 when some form of Parametric Stereo coding is used
     */
     if (hDecoder->element_id[hDecoder->fr_ch_ele] != INVALID_ELEMENT_ID && hDecoder->element_id[hDecoder->fr_ch_ele] != id_syn_ele) {
-        /* element inconsistency */
-        memset(&hDecoder->element_alloced[hDecoder->fr_ch_ele], 0, sizeof(uint8_t) * (MAX_SYNTAX_ELEMENTS - hDecoder->fr_ch_ele));
+        /* element inconsistency: the caller keeps one decoder per layout, so the state must stay intact */
         hInfo->error = 21;
         return;
     }
@@ -7721,13 +7725,11 @@ void NeaacDecoder::decode_cpe(NeAACDecStruct* hDecoder, NeAACDecFrameInfo* hInfo
         hDecoder->element_output_channels[hDecoder->fr_ch_ele] = 2;
     } else if (hDecoder->element_output_channels[hDecoder->fr_ch_ele] != 2) {
         /* element inconsistency */
-        memset(&hDecoder->element_alloced[hDecoder->fr_ch_ele], 0, sizeof(uint8_t) * (MAX_SYNTAX_ELEMENTS - hDecoder->fr_ch_ele));
         hInfo->error = 21;
         return;
     }
     if (hDecoder->element_id[hDecoder->fr_ch_ele] != INVALID_ELEMENT_ID && hDecoder->element_id[hDecoder->fr_ch_ele] != id_syn_ele) {
         /* element inconsistency */
-        memset(&hDecoder->element_alloced[hDecoder->fr_ch_ele], 0, sizeof(uint8_t) * (MAX_SYNTAX_ELEMENTS - hDecoder->fr_ch_ele));
         hInfo->error = 21;
         return;
     }
