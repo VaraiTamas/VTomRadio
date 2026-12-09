@@ -60,7 +60,7 @@ https://www.aliexpress.com/item/1005003621329893.html
 
 ## Távirányítók / Remote controls
 - Universal Remote Control Replacement For Original Tanix W2 TX3 TX5 TX6 TX6S TX9 TX68 TV BOX Controller Accessories    
-https://www.aliexpress.com/item/1005010439257796.html   
+https://allegro.hu/termek/tx6-pilot-android-tv-box-hoz-tanix-tx5-max-tx3-56858614-c13c-4d90-9dd5-79163a11ebcd   
 
 ## Tápegységek / Power supplies
 - 5 Volt AC-DC Precision Buck Converter AC 220v to DC 5V 2A   
