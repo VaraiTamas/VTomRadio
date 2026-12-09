@@ -147,6 +147,7 @@ Az I2C touch sorai legyenek kikommentelve! Amennyiben nem akarsz használni éri
  #define SDSPISPEED 10000000
 ```
 - Ajánlott SD kártya olvasó HW-125 modul használata.  
+<br><br>
 <img src="../../images/SD_HW-125_top.png" alt="SD_HW-125_top" height="400"><br><br>  
 <img src="../../images/SD_HW-125_bottom.png" alt="SD_HW-125_bottom" height="400"><br><br>  
 
