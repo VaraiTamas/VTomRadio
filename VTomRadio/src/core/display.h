@@ -45,7 +45,7 @@ class Display {
     void          putRequest(displayRequestType_e type, int payload = 0);
     void          flip();
     void          invert();
-    bool          deepsleep();
+    bool          deepsleep(bool wait = false);
     void          wakeup();
     void          setContrast();
     void          lock() { _locked = true; }
@@ -80,7 +80,8 @@ class Display {
     NamedayWidget*  _namedaywidget;
 
     bool    _locked = false;
-    bool    _panelAsleep = false;
+    volatile bool _panelAsleep = false;
+    void    _panelPower(bool on); // SLPIN/SLPOUT, only from the display task
     bool    _playerWidgetsReady = false;
     uint8_t _bootStep;
     void    _time(bool redraw = false);
@@ -140,7 +141,7 @@ class Display {
     void          invert() {}
     void          setContrast() {}
     void          applyVuModeChange() {}
-    bool          deepsleep() { return true; }
+    bool          deepsleep(bool wait = false) { return true; }
     void          moveInputSelect(int) {}
     void          wakeup() {}
     void          printPLitem(uint8_t pos, const char* item) {}

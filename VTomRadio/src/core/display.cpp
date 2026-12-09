@@ -104,8 +104,10 @@ static void loopDspTask(void* pvParameters) {
     vTaskDelete(NULL);
 }
 
+static TaskHandle_t dspTaskHandle = nullptr; // panel commands must come from this task
+
 void Display::_createDspTask() {
-    xTaskCreatePinnedToCore(loopDspTask, "DspTask", CORE_STACK_SIZE, NULL, DSP_TASK_PRIORITY, NULL, DSP_TASK_CORE_ID); //"task_prioritas"
+    xTaskCreatePinnedToCore(loopDspTask, "DspTask", CORE_STACK_SIZE, NULL, DSP_TASK_PRIORITY, &dspTaskHandle, DSP_TASK_CORE_ID); //"task_prioritas"
 }
 
 #ifndef DUMMYDISPLAY
@@ -813,6 +815,7 @@ void Display::loop() {
 
                 case INVALIDATETHEMEWIDGETS: invalidateThemeWidgets(); break;
                 case REDRAWSCREEN: _redrawScreen(); break;
+                case DSPPANEL: _panelPower(request.payload != 0); break;
 
                 // (MB) update screen
                 case UPDPROGRESS: _updProgress(request.payload); break;
@@ -1138,10 +1141,33 @@ void Display::invert() {
 
 void Display::setContrast() {}
 
-bool Display::deepsleep() {
+// Panel sleep/wake commands are sent only by the display task. The web server (async_tcp) and the remote
+// (loopTask) used to send them directly while the display task was streaming pixels: LovyanGFX has no lock
+// for that, the command landed inside the pixel stream and the panel ended up black or white until power-off.
+void Display::_panelPower(bool on) {
 #    if defined(DSP_OLED) || BRIGHTNESS_PIN != 255
-    dsp.sleep();
-    _panelAsleep = true;
+    // Re-sending SLPOUT/DISPON to an awake panel can disturb its state and stalls the display task.
+    if (on != _panelAsleep) { return; }
+    dsp.startWrite();
+    if (on) {
+        dsp.wake();
+    } else {
+        dsp.sleep();
+    }
+    dsp.endWrite();
+    _panelAsleep = !on;
+#    endif
+}
+
+bool Display::deepsleep(bool wait) {
+#    if defined(DSP_OLED) || BRIGHTNESS_PIN != 255
+    if (dspTaskHandle == nullptr || xTaskGetCurrentTaskHandle() == dspTaskHandle) {
+        _panelPower(false);
+        return true;
+    }
+    putRequest(DSPPANEL, 0);
+    // Before deep sleep: give the display task time to send the command (about 0.3 s), at most 1 s.
+    for (uint8_t i = 0; wait && !_panelAsleep && i < 50; i++) { vTaskDelay(pdMS_TO_TICKS(20)); }
     return true;
 #    endif
     return false;
@@ -1149,10 +1175,11 @@ bool Display::deepsleep() {
 
 void Display::wakeup() {
 #    if defined(DSP_OLED) || BRIGHTNESS_PIN != 255
-    // Re-sending SLPOUT/DISPON to an awake panel can disturb its state and stalls the display task.
-    if (!_panelAsleep) { return; }
-    _panelAsleep = false;
-    dsp.wake();
+    if (dspTaskHandle == nullptr || xTaskGetCurrentTaskHandle() == dspTaskHandle) {
+        _panelPower(true);
+        return;
+    }
+    putRequest(DSPPANEL, 1);
 #    endif
 }
 
