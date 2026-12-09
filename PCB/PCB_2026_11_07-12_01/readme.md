@@ -1,7 +1,7 @@
-# PCB verzió 2026.11.07 
-- Az SMD ellenállások mérete 1206 egységesen.
-- Az előző verzióhoz képest megjelent a bluetooth modul csatlakozási lehetősége. Modell: FSC-BT1058
-- Tesztelés céllal kivezetésre került az ESP32N16R8 USB csatlakozója.
+# PCB verzió 2026.11.07 és 2026.12.01 
+- A 2026.12.01 verzió kiegészült a D1 dióda és az R12 ellenállással, ami az SD kártyaolvasó stabilitását javítja abban az esetben, ha közös MISO vezetéket használ a kijelző SPI touch paneljével. Az alkatészek beforrasztása minden esetben ajánlott. A D1 dióda elhagyása az SD csatlakozó SPI_MISO jelének szakadását jelenti!
+- Mindkét verzióban most jelent meg a Bluetooth modul csatlakozási lehetősége. A bluetooth modul típusa: FSC-BT1058. A program a modul használatát a megfelelő szoftverbeállításokkal támogatja.
+- Tesztelés céllal kiépítésre került az ESP32N16R8 USB csatlakozója.
 - Az USB csatlakozó D+ GPIO 19, D- GPIO 20 közösen használja a rotary ENCODER_2_S2 GPIO 20 és ENCODER_2_S1 GPIO 19 jeleit! Ha az USB csatlakozó nincs használatban, ez nem okoz problémát. Az ENCODER_2 használata esetén a platformIO.ini fájlban le kell tíltani az USB használatát.  
 ```cpp
     -DARDUINO_USB_MODE=0
@@ -14,6 +14,7 @@
 
 - **PCB mérete:** 98 × 100 mm
 - Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_11_07.png](../../PCB/PCB_2026_11_07/pcb_wiring_diagram_2026_11_07.png)  
+- Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_12_01.png](../../PCB/PCB_2026_12_01/pcb_wiring_diagram_2026_12_01.png)  
 - **R1-R2** az I2C busz SCL és SCA felhúzóellenállásai. 4.7kΩ (Capacitive touch és RTC modul DS3231 használja.)   
 - **R3** az I2C TOUCH -> INT GPIO 17 felhúzóellenállása. 4.7kΩ
 - **R4** az I2C TOUCH -> RST GPIO 7 felhúzóellenállása. 4.7kΩ   
@@ -24,7 +25,7 @@
 - **R9** GPIO 18 CS  SPI_TOUCH soros lezáró ellenállása (forrásoldali lezárás) 33Ω. Segít csökkenteni a jel visszaverődését és a zajt.
 - **R10** GPIO 10 CS SPI_DISPLAY soros lezáró ellenállása (forrásoldali lezárás) 33Ω. Segít csökkenteni a jel visszaverődését és a zajt.
 - **R11** GPIO 3 CS SPI_SD_CARD soros lezáró ellenállása (forrásoldali lezárás) 33Ω. Segít csökkenteni a jel visszaverődését és a zajt.
-- **R12 --**
+- **R12** Az SPI_SD_CARD MISO jelének felhúzóellenállása 10kΩ. Segít stabilizálni a jelet, különösen akkor, ha a MISO vezetéket megosztják a kijelző SPI touch paneljével.
 - **R13** Az ESP32 GPIO 0 -hoz csatlakozó felhúzóellenállás 10kΩ. A GPIO 0 -t a bootloader a boot mód kiválasztására használja. A modulon levő saját felhúzóellenállás nem mindig elegendő, ezért a PCB-n is van egy 10kΩ-os felhúzóellenállás. Elhagyása esetén tapasztalható, hogy a modul csak a második indításra kapcsol be. 
 - **R14 - R15 --**  
 
@@ -138,13 +139,17 @@ Az I2C touch sorai legyenek kikommentelve! Amennyiben nem akarsz használni éri
 ## SD kártya
 - Csatlakozó foglalat -> SPI_SD_CARD
 - Használata esetén a myoptions.h fájlban be kell kapcsolni a definíciókat.
-- A PWS_SD power select jumperen össze kell zárni az +3.3V-ot vagy az 5V-ot a SD olvasó modul tápellátásához megfelelően.
+- A PWS_SD power select jumperen össze kell zárni az +3.3V-ot vagy az 5V-ot a SD olvasó modul tápellátásához megfelelően. 
 ```cpp
 /*----- SD CARD -----*/
  #define SDC_CS     3
  #define SD_SPIPINS 12, 13, 11, SDC_CS  // SCK, MISO, MOSI, CS
  #define SDSPISPEED 10000000
 ```
+- Ajánlott SD kártya olvasó HW-125 modul használata.  
+<img src="../../images/SD_HW-125_top.png" alt="SD_HW-125_top" height="400"><br><br>  
+<img src="../../images/SD_HW-125_bottom.png" alt="SD_HW-125_bottom" height="400"><br><br>  
+
 ## RTC óramodul
 - Csatlakozó foglalat: I2C_DS3231   
  Az I2C csatlakozó alkalmas közvetlenül óramodul RTC DS3231 fogadására. Használata esetén a myoptions.h fájlban be kell kapcsolni a definíciókat. Az óramodul elhagyása esetén a kijelző órája induláskor 00:00:00 időt mutat, amig a netről nem tudja lekérdezni a pontos időt.
@@ -187,24 +192,26 @@ Az infravörös led tápjára párhuzamosan kell kötni egy 10μF elektrolit és
 ![PCB back](pcb_bottom.png)<br><br>
 
 ## Alkatrészek:
-| Alkatrész neve    | Érték | Típus    |
-|-------------------|-------|----------|     
-| R1 - R4           | 4,7k  | SMD 1206 |    
-| R5 - R6           | 1k    | SMD 1206 |
-| R7 - R11          | 33    | SMD 1206 |
-| R14 - R15         | ---   | ---      |
-| R16               | 330   | SMD 1206 |
-| R17               | 47k   | SMD 1206 |
-| R18               | 680   | SMD 1206 |
-| C1                | 220uF/10V | 2,54 |
-| C2                | Kondenzátor 100nF kerámia | SMD 1206 |
-| C3                | 10uF/10V | 2,54 |
-| C4                | Kondenzátor 100nF kerámia | SMD 1206 |
-| C5                | Kondenzátor 100nF kerámia | SMD 1206 |
-| LD1117AS33TR POS.V-REG. | 3.3V 1.2A Low-Drop.(1.15V) | SOT-223       | 
-| AO3401A | P-MOSFET SMD 30V (3.8A) | SOT-23 |
-| LTV817STA1 | Optocsatoló 5kV tranzisztor kimenet 35V 50mA 80KHz 4p. SMD 
-| Csatlakozók| JST-XH | 2,54 |  
+| Alkatrész neve    | Érték | Típus    | Megjegyzés |
+|-------------------|-------|----------|-------------|
+| R1 - R4           | 4,7k  | SMD 1206 ||
+| R5 - R6           | 1k    | SMD 1206 ||
+| R7 - R11          | 33    | SMD 1206 ||
+| R12               | 10k    | SMD 1206 |Csak a 2026.12.01 PCB-hez!|
+| R14 - R15         | ---   | ---      ||
+| R16               | 330   | SMD 1206 ||
+| R17               | 47k   | SMD 1206 ||
+| R18               | 680   | SMD 1206 ||
+| C1                | 220uF/10V | 2,54 ||
+| C2                | Kondenzátor 100nF kerámia | SMD 1206 ||
+| C3                | 10uF/10V | 2,54 ||
+| C4                | Kondenzátor 100nF kerámia | SMD 1206 ||
+| C5                | Kondenzátor 100nF kerámia | SMD 1206 || 
+| D1                | BAT54 Shottky diode| SOT-23 | Csak a 2026.12.01 PCB-hez!|
+| LD1117AS33TR POS.V-REG. | 3.3V 1.2A Low-Drop.(1.15V) | SOT-223       ||
+| AO3401A | P-MOSFET SMD 30V (3.8A) | SOT-23 ||
+| LTV817STA1 | Optocsatoló 5kV tranzisztor kimenet 35V 50mA 80KHz 4p. SMD ||
+| Csatlakozók| JST-XH | 2,54 ||  
 
 ## A PCB -hez tartozó teljes "myoptions.h" tartalom.
 ```cpp
@@ -227,14 +234,15 @@ Az infravörös led tápjára párhuzamosan kell kötni egy 10μF elektrolit és
 
 // #define HEAP_DBG
 // #define BT_DEBUG  // Bluetooth diagnostics; INFO needs CORE_DEBUG_LEVEL >= 3, UART tracing >= 4
+// #define AUDIO_TIMING_LOG  // Report I2S timing and task wake delays without changing other audio logs.
 
 /* Itt tudod beállítani a program nyelvét
    You can set the program language here.
-   Supported languages: HU NL PL RU EN GR SK DE UA ES CZ. */
+   Supported languages: HU NL PL RU EN GR SK DE UA ES CZ MK */
 #define LANGUAGE HU
 
 /* -- Névnapok megjelenítése -- Display name days --
-Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h is not filled in.) */
+Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/namedays_UA.h is not filled in.) */
 #define NAMEDAYS_FILE HU
 
 #define USE_BUILTIN_LED false /* The RGB LED does not turn on.. */
@@ -256,11 +264,11 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 
 
 /*----- LovyanGFX SPI bus speed -----*/
-/* Instabil kijelző, rossz vezetékelésnél használd csak. A használható értékek 24, 26, 28, 30, 32, 36 MHz */
-/* Unstable display, use only if wiring is bad. Usable values ​​are 24, 26, 28, 30, 32, 36 MHz */
-// #  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
-// #  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
-// #  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
+/* Instabil kijelző esetén használd csak. A használható értékek 24, 26, 28, 30, 32, 36 MHz */
+/* Unstable display, use . Usable values ​​are 24, 26, 28, 30, 32, 36 MHz */
+ //#  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
+ #  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
+ #  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
 
 
 /*----- SCREEN ROTATION -----*/
@@ -324,9 +332,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 //#define ENC2_HALFQUARD       true
 
 /*----- CLOCK MODUL RTC DS3132 -----*/
-#define RTC_SDA			     8
-#define RTC_SCL			     9
-#define RTC_MODULE DS3231
+//#define RTC_SDA			     8
+//#define RTC_SCL			     9
+//#define RTC_MODULE DS3231
 
 /*----- REMOTE CONTROL INFRARED RECEIVER -----*/
 /*----- Alvásból ébresztéshez a GPIO 2 -őt kell használni -----*/
@@ -353,7 +361,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK (UA Local/namedays/namedays_UA.h
 
 /*----- Ezzel a beállítással a teljes időjárás jelentés megjelenik. -----*/
 /*----- With this setting, the full weather report is displayed. -----*/
- #define EXT_WEATHER  true
+// #define EXT_WEATHER  true
 
 /*----- Ezzel a beállítással a szél sebessége km/h lesz. -----*/
 /*----- With this setting, the wind speed will be km/h. -----*/

@@ -16,6 +16,14 @@
 
 #pragma GCC diagnostic warning "-Wunused-function"
 
+// Temporary diagnostics: verify the whole heap after AAC decode errors (slow, prints the corrupted block). Set to 0 when done.
+#ifndef AAC_HEAP_DEBUG
+    #define AAC_HEAP_DEBUG 1
+#endif
+#if AAC_HEAP_DEBUG
+    #include "esp_heap_caps.h"
+#endif
+
 class AACDecoder : public Decoder {
 
   public:
@@ -54,15 +62,27 @@ class AACDecoder : public Decoder {
     ps_ptr<char> m_arg1;
     void         createAudioSpecificConfig(uint8_t* config, uint8_t audioObjectType, uint8_t samplingFrequencyIndex, uint8_t channelConfiguration);
     error_info_t getErrorMessage(int8_t err);
+    int8_t       decodeFrame(uint8_t* inbuf, int32_t* bytesLeft, int32_t* outbuf);
+    bool         switchDecoder();
 
-    NeAACDecHandle                m_hAac;
+    struct DecoderSlot {
+        std::unique_ptr<NeaacDecoder> dec;
+        NeAACDecHandle                h = nullptr;
+        NeAACDecConfigurationPtr      conf = nullptr;
+        bool                          firstCall = false;
+    } m_alt; // decoder for the other channel layout (mono <-> stereo)
+
+    NeAACDecHandle                m_hAac = nullptr;
     NeAACDecFrameInfo             m_frameInfo;
-    NeAACDecConfigurationPtr      m_conf;
+    NeAACDecConfigurationPtr      m_conf = nullptr;
     const uint8_t                 SYNCWORDH = 0xff; /* 12-bit syncword */
     const uint8_t                 SYNCWORDL = 0xf0;
     bool                          m_f_decoderIsInit = false;
     bool                          m_f_firstCall = false;
     bool                          m_f_setRaWBlockParams = false;
+    bool                          m_f_rawBlock = false;     // raw (M4A) mode: the decoder is configured from the container, not from ADTS
+    bool                          m_f_checkHeap = false;
+    uint8_t                       m_errorStreak = 0;        // consecutive failed frames
     uint32_t                      m_aacSamplerate = 0;
     uint8_t                       m_aacChannels = 0;
     uint8_t                       m_aacProfile = 0;
