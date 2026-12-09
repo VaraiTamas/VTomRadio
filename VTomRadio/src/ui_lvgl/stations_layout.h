@@ -24,11 +24,5 @@ constexpr int rowColorIndex(int row, bool moving) {
     if (moving || row == centerRow) return 1;
     return row < centerRow ? centerRow - row : row - centerRow;
 }
-
-constexpr bool cacheCovers(int cacheCenter, int first, int last, int total) {
-    return cacheCenter >= 0 &&
-           (first < 1 ? 1 : first) >= cacheCenter - cacheRadius &&
-           (last > total ? total : last) <= cacheCenter + cacheRadius;
-}
 }
 }

@@ -9,6 +9,7 @@
 
 namespace lvgl_ui {
 namespace {
+constexpr uint32_t timerPeriodMs = 10;
 lv_display_t* lvDisplay = nullptr;
 lv_indev_t* encoder = nullptr;
 lv_indev_t* pointer = nullptr;
@@ -165,6 +166,11 @@ bool initialize() {
     lv_indev_set_group(encoder, group);
     lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer, readPointer);
+    // The 33 ms defaults beat against the display task cycle and can skip a whole cycle (~60 ms latency).
+    for (lv_timer_t* timer : {lv_display_get_refr_timer(lvDisplay), lv_indev_get_read_timer(encoder),
+                              lv_indev_get_read_timer(pointer)}) {
+        if (timer) lv_timer_set_period(timer, timerPeriodMs);
+    }
     return true;
 }
 

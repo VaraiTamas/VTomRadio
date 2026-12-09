@@ -48,6 +48,10 @@ Display display;
 #    define DISPLAY_QUEUE_LENGTH 20
 #endif
 
+#ifndef DSP_LVGL_TASK_DELAY
+#    define DSP_LVGL_TASK_DELAY pdMS_TO_TICKS(10) // shorter cycle while an LVGL screen is active, so scrolling and input stay responsive
+#endif
+
 #define DSP_QUEUE_TICKS 0
 
 #ifndef DSQ_SEND_DELAY
@@ -99,7 +103,11 @@ static void loopDspTask(void* pvParameters) {
         netserver.loop();
 #    endif
 #endif
+#if LVGL_UI_AVAILABLE && !defined(DUMMYDISPLAY)
+        vTaskDelay(lvgl_ui::active() ? DSP_LVGL_TASK_DELAY : DSP_TASK_DELAY);
+#else
         vTaskDelay(DSP_TASK_DELAY);
+#endif
     }
     vTaskDelete(NULL);
 }
