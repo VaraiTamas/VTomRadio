@@ -21,7 +21,7 @@ extern int      lastNamedayDay;           // utolsó nap a forgatás visszaáll�
 extern int      lastNamedayMonth;         // a rotáció visszaállításának utolsó hónapja
 
 // Függvény, amely visszaadja az év egy adott napjának aktuális nevét, 4 másodpercenként váltakozva
-const char *getNameDay(int month, int day);
+const char *getNameDay(int month, int day, int year = 0);
 
 #endif // NAMEDAYS_FILE
 
