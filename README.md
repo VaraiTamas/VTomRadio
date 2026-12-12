@@ -13,6 +13,8 @@ Főbb változtatások:
 - Kibővített nyelvi támogatás és területi beállítások.
 - Névnapok megjelenítése több nyelven.
 - Kibővített WEB UI és új funkciók hozzáadása.
+- DLNA kliens.
+- FSC-BT1058 Bluetooth modul támogatás.
 
 ---
 ## VTom Radio
