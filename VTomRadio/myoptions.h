@@ -49,7 +49,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 /*----- LovyanGFX SPI bus speed -----*/
 /* Instabil kijelző esetén használd csak. A használható értékek 24, 26, 28, 30, 32, 36 MHz */
 /* Unstable display, use . Usable values ​​are 24, 26, 28, 30, 32, 36 MHz */
- //#  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
+ #  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
  #  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
  #  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
 
