@@ -7,6 +7,8 @@
 #include "dlna_worker.h"
 
 bool dlnaInit(const String& rootObjectId, String& err);
+size_t dlnaDiscover(String& json);
+void dlnaClearControlUrl();
 bool dlnaList(const String& objectId, String& outJson, String& err);
 bool dlnaBuild(const String& objectId, bool activate, int& count, String& err);
 

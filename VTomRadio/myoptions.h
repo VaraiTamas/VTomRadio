@@ -1,16 +1,3 @@
-// clang-format off
-/* https://github.com/VaraiTamas/VTomRadio.git
-   Használat előtt olvasd el!!! - Read the before use !!!
-   https://github.com/VaraiTamas/VTomRadio/blob/main/README.md !!!
-
-  - A sor elején a // jel inaktívvá teszi a parancsot ezért a fordító nem veszi figyelembe! 
-    Ezzel tudod beállítani a te hardveredmek megfelelő összeállítást.
-  - The // sign at the beginning of the line makes the command inactive, so the compiler ignores it! 
-    This allows you to set the appropriate configuration for your hardware.
-*/
-
-#pragma once
-
 #ifndef ARDUINO_ESP32S3_DEV
     #define ARDUINO_ESP32S3_DEV
 #endif
@@ -49,9 +36,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 /*----- LovyanGFX SPI bus speed -----*/
 /* Instabil kijelző esetén használd csak. A használható értékek 24, 26, 28, 30, 32, 36 MHz */
 /* Unstable display, use . Usable values ​​are 24, 26, 28, 30, 32, 36 MHz */
- //#  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
- #  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
- #  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
+#  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
+#  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
+#  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
 
 
 /*----- SCREEN ROTATION -----*/
@@ -161,10 +148,8 @@ When music is not playing (stopped or volume is 0), the pin is set to LOW. This 
 /*----- If this is defined at radio startup, the first channel will always be set. -----*/
 //#define ALWAYS_START_FROM_FIRST
 
-/*----- by Zsolt Simon -----*/
-/*----- Tested on Synology NAS ----- */
+/*----- DLNA support -----*/
  #define USE_DLNA
- #define dlnaHost "192.168.1.200"
- #define dlnaIDX  21
 
-#define POWER_LED 15      // Button LED, DAC, RTC power on/off pin 
+ /*----- Button LED, DAC, RTC power on/off pin -----*/
+#define POWER_LED 15 

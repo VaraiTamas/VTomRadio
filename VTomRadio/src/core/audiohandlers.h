@@ -273,9 +273,7 @@ void my_audio_info(Audio::msg_t m) {
     case Audio::evt_eof:
     {
       config.vuRefLevel = 0;
-#ifdef USE_DLNA
       audio_eof();  // TODO Nem mindig érkezik meg az eof.
-#endif
     } break;
 
     // ----- Log események (hiba, diagnosztika) -----

@@ -6,6 +6,7 @@
 #include "dlna_desc.h"
 #include "dlna_index.h"
 #include "dlna_worker.h"
+#include "dlna_settings.h"
 #include "../core/network.h"
 #include "../core/player.h"
 
@@ -33,6 +34,12 @@ static bool s_serviceStarted = false;
 static uint32_t s_reqId = 1;
 bool g_dlnaReady = false;
 
+// Szerverbeállítás módosítása után a régi control URL nem érvényes
+void dlnaClearControlUrl() {
+  dlnaSetControlUrl("");
+  g_dlnaReady = false;
+}
+
 bool dlnaInit(const String& rootObjectId, String& err) {
 
   g_dlnaReady = false;
@@ -58,27 +65,43 @@ bool dlnaInit(const String& rootObjectId, String& err) {
   }
   controlUrl = "";
 
-  if (!ssdp.resolve(dlnaHost, descUrl)) {
-    err = "SSDP discover failed";
-    return false;
+  const DlnaSettings cfg = dlnaSettingsGet();
+  bool found = false;
+
+  // Ismert IP + port: közvetlenül, SSDP nélkül próbáljuk a gyakori leíró útvonalakat
+  if (cfg.host[0] && cfg.port) {
+    static const char* const kDescPaths[] = {"/desc/device.xml", "/rootDesc.xml", "/description.xml", "/DeviceDescription.xml"};
+    for (const char* path : kDescPaths) {
+      int code = 0;
+      descUrl = String("http://") + cfg.host + ":" + cfg.port + path;
+      if (desc.resolveControlURL(descUrl, controlUrl, &code)) { found = true; break; }
+      if (code <= 0) break;   // a szerver nem érhető el, nincs értelme tovább próbálkozni
+      vTaskDelay(1);
+    }
   }
 
-  if (millis() - lastYield > 50) {
-    vTaskDelay(1);
-    lastYield = millis();
-  }
-
-  bool cdOk = false;
-  for (int i = 0; i < 3; i++) {
-    if (desc.resolveControlURL(descUrl, controlUrl)) {
-      cdOk = true;
-      break;
+  if (!found) {
+    if (!ssdp.resolve(cfg.host, cfg.port, descUrl)) {
+      err = cfg.host[0] ? "Server not found (check IP and port)" : "No DLNA server found on the network";
+      return false;
     }
 
-    vTaskDelay(pdMS_TO_TICKS(500));   // ✔ delay helyett
+    if (millis() - lastYield > 50) {
+      vTaskDelay(1);
+      lastYield = millis();
+    }
+
+    for (int i = 0; i < 3; i++) {
+      if (desc.resolveControlURL(descUrl, controlUrl)) {
+        found = true;
+        break;
+      }
+
+      vTaskDelay(pdMS_TO_TICKS(500));   // ✔ delay helyett
+    }
   }
 
-  if (!cdOk || !controlUrl.length()) {
+  if (!found || !controlUrl.length()) {
     err = "ContentDirectory not found";
     Serial.println("[DLNA] ERROR: ContentDirectory control URL not resolved");
     return false;
@@ -98,6 +121,32 @@ bool dlnaInit(const String& rootObjectId, String& err) {
   g_dlnaReady = true;
 
   return true;
+}
+
+// A talált szerverek JSON listája: {"servers":[{"ip":"..","port":N,"name":".."}]}
+size_t dlnaDiscover(String& json) {
+  DlnaSSDP ssdp;
+  DlnaDescription desc;
+  DlnaServerInfo list[8];
+
+  const size_t n = ssdp.discover(list, 8, 3000);
+
+  json = "{\"servers\":[";
+  for (size_t i = 0; i < n; i++) {
+    char msg[40];
+    snprintf(msg, sizeof(msg), "reading server %u/%u", (unsigned)(i + 1), (unsigned)n);
+    dlna_status_progress(msg);
+
+    if (!desc.fetchFriendlyName(list[i].location, list[i].name, sizeof(list[i].name))) {
+      strlcpy(list[i].name, "DLNA server", sizeof(list[i].name));
+    }
+    char item[112];
+    snprintf(item, sizeof(item), "%s{\"ip\":\"%s\",\"port\":%u,\"name\":\"%s\"}", i ? "," : "", list[i].ip, (unsigned)list[i].port, list[i].name);
+    json += item;
+    vTaskDelay(1);
+  }
+  json += "]}";
+  return n;
 }
 
 void dlna_service_begin() {

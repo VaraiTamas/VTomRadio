@@ -22,6 +22,7 @@
 #ifdef USE_DLNA  //DLNA mod
   #include "../dlna/dlna_index.h"
   #include "../dlna/dlna_service.h"
+  #include "../dlna/dlna_settings.h"
 #endif
 
 #if DSP_MODEL == DSP_DUMMY
@@ -458,6 +459,62 @@ bool NetServer::begin(bool quiet) {
     }
 
     request->send(202, "application/json", "{\"queued\":true}");
+  });
+
+  /* ================= DLNA SERVER SETTINGS ================= */
+  webserver.on("/dlna/getserver", HTTP_GET, [](AsyncWebServerRequest *request) {
+    AsyncWebServerResponse *r = request->beginResponse(200, "application/json", dlnaSettingsJson());
+    r->addHeader("Cache-Control", "no-store");
+    request->send(r);
+  });
+
+  webserver.on("/dlna/setserver", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (dlna_isBusy()) {
+      request->send(429, "application/json", "{\"ok\":false,\"error\":\"DLNA worker busy\"}");
+      return;
+    }
+
+    const String host = request->hasParam("host") ? request->getParam("host")->value() : String();
+    const String port = request->hasParam("port") ? request->getParam("port")->value() : String();
+    const String root = request->hasParam("root") ? request->getParam("root")->value() : String();
+
+    const DlnaSettings before = dlnaSettingsGet();
+    const char *err = nullptr;
+    if (!dlnaSettingsSave(host, port.toInt(), root, err)) {
+      request->send(400, "application/json", String("{\"ok\":false,\"error\":\"") + err + "\"}");
+      return;
+    }
+
+    // A control URL csak szerverváltásnál érvénytelen; a gyökérmappa módosítása nem igényel újrakeresést
+    const DlnaSettings after = dlnaSettingsGet();
+    if (strcmp(before.host, after.host) != 0 || before.port != after.port) dlnaClearControlUrl();
+    request->send(200, "application/json", String("{\"ok\":true,\"settings\":") + dlnaSettingsJson() + "}");
+  });
+
+  /* ================= DLNA SERVER DISCOVERY ================= */
+  webserver.on("/dlna/discover", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (dlna_isBusy()) {
+      request->send(429, "application/json", "{\"queued\":false,\"busy\":true}");
+      return;
+    }
+
+    DlnaJob j{};
+    j.type = DJ_DISCOVER;
+    j.reqId = dlna_next_reqId();
+
+    dlna_status_setBusy(j, "queued");
+    if (!dlna_worker_enqueue(j)) {
+      dlna_status_setDone(j, false, 503, "queue full");
+      request->send(503, "application/json", "{\"queued\":false,\"busy\":true}");
+      return;
+    }
+    request->send(202, "application/json", String("{\"queued\":true,\"reqId\":") + j.reqId + "}");
+  });
+
+  webserver.on("/dlna/servers", HTTP_GET, [](AsyncWebServerRequest *request) {
+    AsyncWebServerResponse *r = request->beginResponse(200, "application/json", dlna_servers_json());
+    r->addHeader("Cache-Control", "no-store");
+    request->send(r);
   });
 
   /* ================= DLNA LIST ================= */
