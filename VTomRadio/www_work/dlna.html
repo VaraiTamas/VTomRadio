@@ -145,6 +145,27 @@
     font-size: 1.05em;
   }
 
+  /* ---------- Server settings ---------- */
+  .srv-grid {
+    display: grid;
+    grid-template-columns: 1fr 120px;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .srv-field { display: flex; flex-direction: column; gap: 4px; font-size: .95em; }
+  .srv-field input { width: 100%; box-sizing: border-box; }
+  .srv-root { grid-column: 1 / -1; }
+  #srvGroup .btnrow { margin-top: 12px; }
+  #srvList { margin-top: 10px; border: 1px solid var(--section-border); border-radius: 10px; overflow: hidden; }
+  #srvList:empty { display: none; }
+  #srvMsg:empty { display: none; }
+  .srv-name { font-weight: bold; }
+  .srv-addr { opacity: .75; margin-left: 8px; }
+  .hint.srv-ok { opacity: 1; color: #4caf50; font-weight: bold; }
+  .hint.srv-err { opacity: 1; color: #e57373; font-weight: bold; }
+  .id-badge { opacity: .6; font-size: .85em; margin-left: 10px; font-family: ui-monospace, Consolas, monospace; }
+  #rootBtns .fb { padding: 10px 14px; font-size: 1em; overflow-wrap: anywhere; }
+
   /* ---------- monospace ---------- */
   .mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco,
@@ -203,11 +224,45 @@
   <div id="settingswrap">
     <div id="settingscontent">
 
+      <!-- SERVER -->
+      <section class="group" id="srvGroup">
+        <div class="title"><span>DLNA server</span></div>
+        <div class="hint">
+          Leave the IP address empty to use the first media server found on the network.
+          Enter the port only if automatic discovery does not find your server.
+        </div>
+
+        <div class="srv-grid">
+          <label class="srv-field">
+            <span>Server IP address</span>
+            <input id="srvHost" class="pleinput" type="text" inputmode="decimal" maxlength="15" placeholder="automatic" autocomplete="off" />
+          </label>
+          <label class="srv-field">
+            <span>Port</span>
+            <input id="srvPort" class="pleinput" type="number" min="1" max="65535" placeholder="auto" />
+          </label>
+          <label class="srv-field srv-root">
+            <span>Root folder ID</span>
+            <input id="srvRoot" class="pleinput" type="text" inputmode="numeric" maxlength="47" placeholder="0" autocomplete="off" />
+          </label>
+        </div>
+        <div class="hint">
+          Root folder ID: <b>0</b> is the top of the server. Enter a folder ID made up of digits to start browsing there.
+        </div>
+
+        <div class="flex-row btnrow">
+          <div class="fb group_system" id="srvSave">Save &amp; connect</div>
+          <div class="fb group_system" id="srvFind">Find servers</div>
+        </div>
+        <div id="srvList"></div>
+        <div id="srvMsg" class="hint"></div>
+      </section>
+
       <!-- CATEGORY -->
       <section class="group">
         <div class="title"><span>1) Category</span></div>
         <div class="hint">
-          This list shows <b>root children</b> under your DLNA Music folder (dlnaIDX).
+          This list shows the contents of the root folder set above. Folders are marked with 📁.
         </div>
 
         <div class="dlna-block">
@@ -240,6 +295,11 @@
               </div>              <div id="itemList"></div>
             </div>
           </div>
+        </div>
+
+        <div class="flex-row" id="rootBtns" style="margin-top:10px;">
+          <div class="fb group_system hidden" id="setRootBtn"></div>
+          <div class="fb group_system hidden" id="resetRootBtn">Use server root (ID 0)</div>
         </div>
 
         <div id="dlnaStatusWrap">
@@ -310,9 +370,8 @@ let buildBusy = false;
 let dlnaHasBuiltPlaylist = false;
 
 let selectedCatId = null;
-let selectedCatTitle = null;
 
-let dlnaNavStack = [];   // [{id, title}]
+let dlnaNavStack = [];   // [{type, id, title}]
 
 function navCurrent() { return dlnaNavStack.length ? dlnaNavStack[dlnaNavStack.length - 1] : null; }
 function navCanBack() { return dlnaNavStack.length > 1; }
@@ -372,6 +431,27 @@ document.addEventListener("click", closeAllDropdowns);
 
 /* ---------- CATEGORY ---------- */
 
+function isIntegerId(id) {
+  return /^\d+$/.test(id);
+}
+
+function optionTitle(entry) {
+  return entry.type === "container" ? `📁 ${entry.title}` : entry.title;
+}
+
+function makeOption(entry) {
+  const row = document.createElement("div");
+  row.className = "dlna-option";
+  row.textContent = optionTitle(entry);
+  if (entry.type === "container" && isIntegerId(entry.id)) {
+    const badge = document.createElement("span");
+    badge.className = "id-badge";
+    badge.textContent = `ID: ${entry.id}`;
+    row.appendChild(badge);
+  }
+  return row;
+}
+
 function renderCategoryOptions(filter=""){
   const wrap = qs("catList");
   wrap.innerHTML = "";
@@ -387,16 +467,13 @@ function renderCategoryOptions(filter=""){
   }
 
   list.forEach(c => {
-    const d = document.createElement("div");
-    d.className = "dlna-option";
-    d.textContent = c.title;
+    const d = makeOption(c);
     d.onclick = async e => {
       e.stopPropagation();
       qs("catOptions").classList.add("hidden");
       selectedCatId = c.id;
-      selectedCatTitle = c.title;
-      qs("catInput").value = c.title;
-      await dlnaNavigateTo(c.id, c.title, true); // resetStack=true -> ez lesz a "gyökér"
+      qs("catInput").value = optionTitle(c);
+      await dlnaNavigateTo(c, true); // resetStack=true -> ez lesz a "gyökér"
     };
     wrap.appendChild(d);
   });
@@ -415,11 +492,9 @@ function renderItemOptions(){
   }
 
   items.forEach(it => {
-    const d = document.createElement("div");
-    d.className = "dlna-option";
+    const d = makeOption(it);
     d.dataset.type = it.type;
     if (it.type === "track") d.dataset.id = it.id;
-    d.textContent = it.title;
 
     d.onclick = async e => {
       e.stopPropagation();
@@ -447,7 +522,7 @@ function renderItemOptions(){
       }
 
       if (it.type === "container") {
-        await dlnaNavigateTo(it.id, it.title.replace(/^📁\s*/, ""), false);
+        await dlnaNavigateTo(it);
         return;
       }
 
@@ -458,13 +533,11 @@ function renderItemOptions(){
     };
 
     if (it.type === "track") {
-      d.textContent = "";
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = selectedTracks.has(it.id);
       cb.style.marginRight = "10px";
-      d.appendChild(cb);
-      d.appendChild(document.createTextNode(it.title));
+      d.prepend(cb);
     }
 
     wrap.appendChild(d);
@@ -619,13 +692,13 @@ async function loadCategories(){
   }
   const restored = await restoredPromise;
   if (!restored && !st.ok) {
-    setStatus("DLNA not available");
-    return;
+    setStatus(`DLNA not available: ${escapeHtml(st.msg || "unknown error")}<br><span class="hint">Check the server settings above.</span>`);
+    return { ok:false, msg: st.msg };
   }
   if (!st.ok) {
     // volt restored playlist, akkor hagyjuk a preview-t, csak jelezzük
-    alert("DLNA not available.\n\nThe previously built playlist is still available, but browsing is disabled.");
-    return;
+    alert(`DLNA not available (${st.msg || "unknown error"}).\n\nThe previously built playlist is still available, but browsing is disabled.`);
+    return { ok:false, msg: st.msg };
   }
   if (!restored) setBusyStatus("Loading categories…");
   let j = null;
@@ -638,11 +711,11 @@ async function loadCategories(){
       j = (await waitDlnaReady(30000)).json;
     } catch (e) {
       setStatus("DLNA categories could not be loaded");
-      return;
+      return { ok:false, msg:"Connected, but the root folder is empty or does not exist" };
     }
   }
   categories = (j.items || [])
-    .map(x => ({ id:String(x.id), title:String(x.title) }))
+    .map(x => ({ type:x.type, id:String(x.id), title:String(x.title) }))
     .sort((a,b)=>a.title.localeCompare(b.title));
 
   renderCategoryOptions("");
@@ -650,10 +723,12 @@ async function loadCategories(){
   if (!restored) {
     setStatus("Select a DLNA category");
   }
+  return { ok:true, count: categories.length };
 }
 
-async function loadItemsForCategory(objectId){
-  await dlnaNavigateTo(objectId, selectedCatTitle || "", true);
+function reportConnection(res) {
+  if (res && res.ok) setSrvMsg(`✔ Connected — ${res.count} entries found`, "srv-ok");
+  else setSrvMsg(`✖ Not connected: ${escapeHtml((res && res.msg) || "unknown error")}`, "srv-err");
 }
 
 let dlnaLoadSeq = 0;
@@ -691,13 +766,7 @@ async function loadMoreDlnaItems(reset=false){
     }
   }
 
-  containers.forEach(c => {
-    items.push({
-      type: "container",
-      id: c.id,
-      title: "📁 " + c.title
-    });
-  });
+  items.push(...containers);
 
   tracks.forEach(t => {
     items.push({
@@ -740,17 +809,18 @@ async function dlnaLoadCurrentFromStack() {
   dlnaPageStart = 0;
   dlnaTotal = 0;
   items = [];
+  updateRootButtons();
 
   setBusyStatus("Loading…");
   await loadMoreDlnaItems(true);
   resetItemFilter();
 }
 
-async function dlnaNavigateTo(objectId, title, resetStack = false) {
+async function dlnaNavigateTo(entry, resetStack = false) {
   if (buildBusy) { setStatus("Another DLNA operation is still running, please wait…"); return; }
 
   if (resetStack) dlnaNavStack = [];
-  dlnaNavStack.push({ id: String(objectId), title: String(title || "") });
+  dlnaNavStack.push({ type: entry.type, id: String(entry.id), title: entry.title });
 
   await dlnaLoadCurrentFromStack();
 }
@@ -901,7 +971,7 @@ async function waitDlnaReady(timeoutMs = 30000) {
   const t0 = Date.now();
 
   while (Date.now() - t0 < timeoutMs) {
-    const res = await dlnaListFetch("21", 0, 20000);
+    const res = await dlnaListFetch(dlnaRoot, 0, 20000);
     if (res.ok && (res.json.items || []).length) return res;
 
     // 503 → még nem kész
@@ -973,8 +1043,160 @@ qs("dlnaClear").onclick = async e => {
   }
 };
 
+/* ---------- SERVER SETTINGS ---------- */
+
+let dlnaRoot = "0";
+
+function setSrvMsg(html, cls = "") {
+  const el = qs("srvMsg");
+  el.className = `hint ${cls}`.trim();
+  el.innerHTML = html;
+}
+
+function applySettings(s) {
+  dlnaRoot = s.root || "0";
+  qs("srvHost").value = s.host || "";
+  qs("srvPort").value = s.port ? s.port : "";
+  const rootInput = qs("srvRoot");
+  rootInput.value = isIntegerId(dlnaRoot) ? dlnaRoot : "";
+  rootInput.placeholder = isIntegerId(dlnaRoot) ? "0" : "Current folder (unchanged)";
+  updateRootButtons();
+}
+
+function canSetRoot(entry) {
+  return entry?.type === "container" && isIntegerId(entry.id) &&
+    entry.id.length <= qs("srvRoot").maxLength && entry.id !== dlnaRoot;
+}
+
+// A kiválasztott mappa gyökérnek állítható; a "0" visszaállít a szerver tetejére
+function updateRootButtons() {
+  const cur = navCurrent();
+  const showSet = canSetRoot(cur);
+  qs("setRootBtn").classList.toggle("hidden", !showSet);
+  if (showSet) qs("setRootBtn").textContent = `Use "${cur.title || cur.id}" as root folder (ID ${cur.id})`;
+  qs("resetRootBtn").classList.toggle("hidden", dlnaRoot === "0");
+}
+
+async function loadServerSettings() {
+  try {
+    const r = await fetch(`/dlna/getserver?_=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) applySettings(await r.json());
+  } catch (e) { /* alapértékek maradnak */ }
+}
+
+function resetBrowser() {
+  categories = [];
+  items = [];
+  selectedTracks.clear();
+  selectedCatId = null;
+  dlnaNavStack = [];
+  qs("catInput").value = "";
+  qs("itemInput").value = "";
+  qs("catList").innerHTML = "";
+  qs("itemList").innerHTML = "";
+  updateSelBar();
+  updateRootButtons();
+}
+
+async function saveAndConnect() {
+  if (buildBusy) { setStatus("Another DLNA operation is still running, please wait…"); return; }
+
+  const host = qs("srvHost").value.trim();
+  const port = qs("srvPort").value.trim();
+  const enteredRoot = qs("srvRoot").value.trim();
+  if (enteredRoot && !isIntegerId(enteredRoot)) { setSrvMsg("The root folder ID must contain digits only"); return; }
+  const root = enteredRoot || (isIntegerId(dlnaRoot) ? "0" : dlnaRoot);
+
+  if (host && !/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) { setSrvMsg("Enter a valid IPv4 address, e.g. 192.168.1.200"); return; }
+  if (port && !host) { setSrvMsg("A port needs a server IP address"); return; }
+  if (port && !(/^\d+$/.test(port) && +port >= 1 && +port <= 65535)) { setSrvMsg("The port must be between 1 and 65535"); return; }
+
+  buildBusy = true;
+  try {
+    setSrvMsg(`<span class="dlna-spin"></span>Saving…`);
+    const url = `/dlna/setserver?host=${encodeURIComponent(host)}&port=${encodeURIComponent(port)}&root=${encodeURIComponent(root)}`;
+    let r = null;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      r = await fetch(url, { cache: "no-store" });
+      if (r.status !== 429) break;
+      await new Promise(res => setTimeout(res, 700));
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) {
+      setSrvMsg(`Not saved: ${escapeHtml(j.error || `HTTP ${r.status}`)}`);
+      return;
+    }
+    applySettings(j.settings);
+    setSrvMsg(`<span class="dlna-spin"></span>Saved. Connecting…`);
+    resetBrowser();
+    reportConnection(await loadCategories());
+  } catch (e) {
+    setSrvMsg(e && e.name === "AbortError" ? "The ESP did not respond in time" : "Connection lost");
+  } finally {
+    buildBusy = false;
+  }
+}
+
+async function findServers() {
+  if (buildBusy) { setStatus("Another DLNA operation is still running, please wait…"); return; }
+  buildBusy = true;
+  const list = qs("srvList");
+  list.innerHTML = "";
+  try {
+    setSrvMsg(`<span class="dlna-spin"></span>Searching for DLNA servers…`);
+    let r = null;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      r = await fetch(`/dlna/discover?_=${Date.now()}`, { cache: "no-store" });
+      if (r.status !== 429) break;
+      await new Promise(res => setTimeout(res, 700));
+    }
+    if (r.status !== 202) { setSrvMsg(`Search failed (HTTP ${r.status})`); return; }
+
+    const { reqId } = await r.json();
+    const st = await waitDlnaJobDone(reqId, 40000, s => {
+      if (s.msg) setSrvMsg(`<span class="dlna-spin"></span>${escapeHtml(s.msg)}…`);
+    }, 500);
+    if (!st.ok) { setSrvMsg(escapeHtml(st.msg || "No DLNA server found")); return; }
+
+    const sr = await fetch(`/dlna/servers?_=${Date.now()}`, { cache: "no-store" });
+    const servers = (await sr.json()).servers || [];
+    servers.forEach(s => {
+      const d = document.createElement("div");
+      d.className = "dlna-option";
+      d.innerHTML = `<span class="srv-name">${escapeHtml(s.name)}</span><span class="srv-addr">${escapeHtml(s.ip)}:${s.port}</span>`;
+      d.onclick = () => {
+        qs("srvHost").value = s.ip;
+        qs("srvPort").value = s.port;
+        setSrvMsg(`Selected <b>${escapeHtml(s.name)}</b>. Press <b>Save &amp; connect</b>.`);
+      };
+      list.appendChild(d);
+    });
+    setSrvMsg(`Found <b>${servers.length}</b> server(s). Tap one to fill in its address.`);
+  } catch (e) {
+    setSrvMsg("Search failed: the ESP did not respond");
+  } finally {
+    buildBusy = false;
+  }
+}
+
+qs("srvSave").onclick = saveAndConnect;
+qs("srvFind").onclick = findServers;
+qs("setRootBtn").onclick = () => {
+  const cur = navCurrent();
+  if (!canSetRoot(cur)) return;
+  qs("srvRoot").value = cur.id;
+  saveAndConnect();
+};
+qs("resetRootBtn").onclick = () => {
+  qs("srvRoot").value = "0";
+  saveAndConnect();
+};
+["srvHost", "srvPort", "srvRoot"].forEach(id =>
+  qs(id).addEventListener("keydown", e => { if (e.key === "Enter") saveAndConnect(); })
+);
+
 /* ---------- INIT ---------- */
-loadCategories();
+loadServerSettings().then(loadCategories).then(reportConnection);
 </script>
 </body>
 </html>

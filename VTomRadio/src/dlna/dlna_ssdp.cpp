@@ -6,7 +6,24 @@
 static const IPAddress SSDP_ADDR(239,255,255,250);
 static const uint16_t SSDP_PORT = 1900;
 
-bool DlnaSSDP::resolve(const char* expectedHost, String& outDescUrl) {
+// http://IP[:PORT]/path -> host, port (80 when the port is missing)
+static bool splitUrl(const String& url, String& host, uint16_t& port) {
+  if (!url.startsWith("http://")) return false;
+  int end = url.indexOf('/', 7);
+  if (end < 0) end = url.length();
+  const String auth = url.substring(7, end);
+  const int colon = auth.indexOf(':');
+  if (colon >= 0) {
+    host = auth.substring(0, colon);
+    port = (uint16_t)auth.substring(colon + 1).toInt();
+  } else {
+    host = auth;
+    port = 80;
+  }
+  return host.length() > 0;
+}
+
+bool DlnaSSDP::resolve(const char* expectedHost, uint16_t expectedPort, String& outDescUrl) {
   outDescUrl = "";
 
  
@@ -25,7 +42,7 @@ _udp.stop();
 
   unsigned long start = millis();
   while (millis() - start < 3500) {
-    if (receiveResponse(expectedHost, outDescUrl)) {
+    if (receiveResponse(expectedHost, expectedPort, outDescUrl)) {
       _udp.stop();
       return true;
     }
@@ -35,6 +52,43 @@ _udp.stop();
   _udp.stop();
   Serial.println("[DLNA][SSDP] timeout");
   return false;
+}
+
+size_t DlnaSSDP::discover(DlnaServerInfo* out, size_t maxServers, uint32_t listenMs) {
+  size_t count = 0;
+  _udp.stop();
+  if (!_udp.begin(0)) {
+    Serial.println("[DLNA][SSDP] UDP begin failed");
+    return 0;
+  }
+  sendSearch(nullptr);
+
+  const unsigned long start = millis();
+  while (millis() - start < listenMs && count < maxServers) {
+    String url, host;
+    uint16_t port;
+    if (!readResponse(url)) {
+      delay(10);
+      continue;
+    }
+    if (!splitUrl(url, host, port) || host.length() >= sizeof(out[0].ip)) continue;
+
+    bool dup = false;
+    for (size_t i = 0; i < count; i++) {
+      if (host == out[i].ip && port == out[i].port) { dup = true; break; }
+    }
+    if (dup || url.length() >= sizeof(out[0].location)) continue;
+
+    DlnaServerInfo& s = out[count++];
+    s = {};
+    strlcpy(s.ip, host.c_str(), sizeof(s.ip));
+    s.port = port;
+    strlcpy(s.location, url.c_str(), sizeof(s.location));
+  }
+
+  _udp.stop();
+  Serial.printf("[DLNA][SSDP] discovered %u server(s)\n", (unsigned)count);
+  return count;
 }
 
 bool DlnaSSDP::sendSearch(const char* expectedHost) {
@@ -62,14 +116,9 @@ bool DlnaSSDP::sendSearch(const char* expectedHost) {
   return true;
 }
 
-bool DlnaSSDP::receiveResponse(const char* expectedHost, String& outDescUrl) {
+bool DlnaSSDP::readResponse(String& outUrl) {
   int size = _udp.parsePacket();
   if (!size) return false;
-
-/*  String response;
-  while (_udp.available()) {
-    response += (char)_udp.read();
-  }*/
 
   // FIX: String összefűzés helyett fix buffer (heap-fragmentáció ellen)
   static char buf[1600];
@@ -81,12 +130,17 @@ bool DlnaSSDP::receiveResponse(const char* expectedHost, String& outDescUrl) {
   String response(buf);
 
   if (!response.startsWith("HTTP/1.1 200")) return false;
+  return parseLocation(response, outUrl);
+}
 
+bool DlnaSSDP::receiveResponse(const char* expectedHost, uint16_t expectedPort, String& outDescUrl) {
   String url;
-  if (!parseLocation(response, url)) return false;
+  if (!readResponse(url)) return false;
 
   if (expectedHost && strlen(expectedHost)) {
-    if (!url.startsWith(String("http://") + expectedHost)) {
+    String host;
+    uint16_t port;
+    if (!splitUrl(url, host, port) || host != expectedHost || (expectedPort && port != expectedPort)) {
       Serial.println("[DLNA][SSDP] response ignored (host mismatch)");
       return false;
     }

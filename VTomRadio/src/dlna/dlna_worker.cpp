@@ -4,6 +4,7 @@
 #include "../core/config.h"
 #include "dlna_worker.h"
 #include "dlna_service.h"
+#include "dlna_settings.h"
 #include <LittleFS.h>
 #include <WiFi.h>
 #include "esp_task_wdt.h"
@@ -267,6 +268,17 @@ static void list_finish(uint32_t reqId, bool ok, String& json) {
   xSemaphoreGive(s_listMux);
 }
 
+static String s_serversJson;
+
+String dlna_servers_json() {
+  String out;
+  if (s_listMux && xSemaphoreTake(s_listMux, pdMS_TO_TICKS(100)) == pdTRUE) {
+    out = s_serversJson;
+    xSemaphoreGive(s_listMux);
+  }
+  return out.length() ? out : String("{\"servers\":[]}");
+}
+
 static void dlna_worker_task(void* ) {
   //esp_task_wdt_add(nullptr); // add current task to WDT (ha használod)
   DlnaJob j{};
@@ -422,7 +434,7 @@ else if (j.type == DJ_INIT) {
   dlna_status_setBusy(j, "init");
 
   String errStr;
-  String rootId = String(dlnaIDX);
+  String rootId = String(dlnaSettingsGet().root);
 
   vTaskDelay(1);
 
@@ -438,6 +450,21 @@ else if (j.type == DJ_INIT) {
   );
 }
 
+    else if (j.type == DJ_DISCOVER) {
+      dlna_status_setBusy(j, "searching servers");
+
+      String json;
+      const size_t n = dlnaDiscover(json);
+      if (xSemaphoreTake(s_listMux, portMAX_DELAY) == pdTRUE) {
+        s_serversJson = json;
+        xSemaphoreGive(s_listMux);
+      }
+
+      char msg[32];
+      snprintf(msg, sizeof(msg), "found %u server(s)", (unsigned)n);
+      dlna_status_setDone(j, n > 0, n > 0 ? 0 : 404, n > 0 ? msg : "No DLNA server found");
+    }
+
     worker_yield();
   }
 }
@@ -450,6 +477,7 @@ void dlna_worker_start() {
   if (!g_littlefsMux) g_littlefsMux = xSemaphoreCreateMutex();
   if (!s_listMux) s_listMux = xSemaphoreCreateMutex();
   if (!g_dlnaQueue) g_dlnaQueue = xQueueCreate(6, sizeof(DlnaJob));
+  dlnaSettingsLoad();
 
   BaseType_t ok = xTaskCreatePinnedToCore(
     dlna_worker_task,
