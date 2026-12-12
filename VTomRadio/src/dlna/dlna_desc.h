@@ -9,7 +9,7 @@ public:
   bool fetchFriendlyName(const String& descUrl, char* out, size_t outSize);
 
 private:
-  bool fetchBody(const String& url, String& body, int* httpCode);
+  bool fetchBody(const String& url, String& body, int* httpCode, uint16_t connectMs = 2500, uint16_t readMs = 3000);
   bool parseBody(const String& body, String& outControlPath);
   String extractBaseUrl(const String& fullUrl);
 };

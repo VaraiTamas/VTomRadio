@@ -34,9 +34,10 @@ private:
                   uint32_t count,
                   String& outDIDL,
                   uint32_t& returned,
-                  uint32_t& total);
+                  uint32_t& total,
+                  const char* filter = "*");
 
-  String buildBrowseEnvelope(const String& objectId, uint32_t start, uint32_t count);
+  String buildBrowseEnvelope(const String& objectId, uint32_t start, uint32_t count, const char* filter = "*");
   void decodeEntities(String& s);
   // DIDL parsers
   void extractContainersFromDIDL(const String& didl, std::vector<String>& ids, std::vector<String>& titles);

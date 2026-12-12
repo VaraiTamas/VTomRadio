@@ -674,21 +674,25 @@ async function tryLoadExistingDlnaPlaylist() {
   }
 }
 
-async function loadCategories(){
+async function loadCategories(skipRestore = false){
   // 1) a meglévő DLNA playlist visszatöltése párhuzamosan fut az inicializálással
-  const restoredPromise = tryLoadExistingDlnaPlaylist();
+  //    (Save & connect esetén kihagyjuk: a teljes lista letöltése lassítja az ESP-t)
+  const restoredPromise = skipRestore ? Promise.resolve(false) : tryLoadExistingDlnaPlaylist();
   setBusyStatus("Initializing DLNA…");
 
   // 2) DLNA init (munkahelyen nincs → timeout/hibakezelés kell)
   let st = { ok:false };
   for (let attempt = 0; attempt < 3 && !st.ok; attempt++) {
+    let queued = false;
     try {
       const ir = await fetch(`/dlna/init?${Date.now()}`, { cache: "no-store" });
+      queued = ir.status === 202;
       if (ir.status === 429) { await new Promise(r => setTimeout(r, 1000)); }
     } catch (e) { /* újrapróbáljuk */ }
     await new Promise(r => setTimeout(r, 50));
     st = await waitDlnaJobDone(null, 30000, null, 150);   // inithez nincs reqId
     if (st.ok && st.msg !== "init ok") st = { ok:false };   // régi job állapota, nem az init
+    else if (!st.ok && queued && st.msg !== "timeout") break;   // az init ténylegesen lefutott és hibázott: az újrapróbálás csak az SSDP várakozást ismételné
   }
   const restored = await restoredPromise;
   if (!restored && !st.ok) {
@@ -1129,7 +1133,7 @@ async function saveAndConnect() {
     applySettings(j.settings);
     setSrvMsg(`<span class="dlna-spin"></span>Saved. Connecting…`);
     resetBrowser();
-    reportConnection(await loadCategories());
+    reportConnection(await loadCategories(true));
   } catch (e) {
     setSrvMsg(e && e.name === "AbortError" ? "The ESP did not respond in time" : "Connection lost");
   } finally {
@@ -1155,7 +1159,7 @@ async function findServers() {
     const { reqId } = await r.json();
     const st = await waitDlnaJobDone(reqId, 40000, s => {
       if (s.msg) setSrvMsg(`<span class="dlna-spin"></span>${escapeHtml(s.msg)}…`);
-    }, 500);
+    }, 200);
     if (!st.ok) { setSrvMsg(escapeHtml(st.msg || "No DLNA server found")); return; }
 
     const sr = await fetch(`/dlna/servers?_=${Date.now()}`, { cache: "no-store" });

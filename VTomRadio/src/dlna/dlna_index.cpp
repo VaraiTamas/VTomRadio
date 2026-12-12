@@ -37,7 +37,8 @@ bool DlnaIndex::browsePage(const String& controlUrl,
                            uint32_t count,
                            String& outDIDL,
                            uint32_t& returned,
-                           uint32_t& total)
+                           uint32_t& total,
+                           const char* filter)
 {
   returned = total = 0;
   outDIDL  = "";
@@ -65,7 +66,7 @@ if (!controlUrl.length()) {
     http.setConnectTimeout(3000);
     http.setTimeout(6000);
 
-    String soap = buildBrowseEnvelope(objectId, start, count);
+    String soap = buildBrowseEnvelope(objectId, start, count, filter);
 
     if (!http.begin(client, controlUrl)) {
       Serial.println("[DLNA][BROWSE] http.begin failed");
@@ -133,7 +134,7 @@ if (!controlUrl.length()) {
   return ok;
 }
 
-String DlnaIndex::buildBrowseEnvelope(const String& objectId, uint32_t start, uint32_t count) {
+String DlnaIndex::buildBrowseEnvelope(const String& objectId, uint32_t start, uint32_t count, const char* filter) {
   String s;
   s.reserve(520);
   s += "<?xml version=\"1.0\"?>";
@@ -143,7 +144,7 @@ String DlnaIndex::buildBrowseEnvelope(const String& objectId, uint32_t start, ui
   s += "<u:Browse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\">";
   s += "<ObjectID>" + objectId + "</ObjectID>";
   s += "<BrowseFlag>BrowseDirectChildren</BrowseFlag>";
-  s += "<Filter>*</Filter>";
+  s += "<Filter>" + String(filter) + "</Filter>";
   s += "<StartingIndex>" + String(start) + "</StartingIndex>";
   s += "<RequestedCount>" + String(count) + "</RequestedCount>";
   s += "<SortCriteria></SortCriteria>";
@@ -484,7 +485,8 @@ bool DlnaIndex::buildContainerIndex(const String& controlUrl, const String& root
   String didl;
   uint32_t ret = 0, tot = 0;
 
-  if (!browsePage(controlUrl, rootObjectId, 0, 200, didl, ret, tot))
+  // Only the folder titles are used, so a narrow filter keeps the (often large) root listing small
+  if (!browsePage(controlUrl, rootObjectId, 0, 200, didl, ret, tot, "dc:title,upnp:class"))
     return false;
 
   // 🔑 yield browse után

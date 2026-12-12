@@ -6,7 +6,7 @@
 #include <WiFiClient.h>
 #include <HTTPClient.h>
 
-bool DlnaDescription::fetchBody(const String& url, String& body, int* httpCode) {
+bool DlnaDescription::fetchBody(const String& url, String& body, int* httpCode, uint16_t connectMs, uint16_t readMs) {
   if (httpCode) *httpCode = -1;
 
   DlnaHttpGuard lock;
@@ -17,8 +17,8 @@ bool DlnaDescription::fetchBody(const String& url, String& body, int* httpCode) 
 
   HTTPClient http;
   WiFiClient client;
-  http.setConnectTimeout(2500);
-  http.setTimeout(3000);
+  http.setConnectTimeout(connectMs);
+  http.setTimeout(readMs);
 
   if (!http.begin(client, url)) {
     Serial.println("[DLNA] HTTP begin failed");
@@ -67,7 +67,8 @@ bool DlnaDescription::fetchFriendlyName(const String& descUrl, char* out, size_t
   out[0] = 0;
 
   String body;
-  if (!fetchBody(descUrl, body, nullptr)) return false;
+  // The name is only a label: a slow server must not stall the whole search
+  if (!fetchBody(descUrl, body, nullptr, 1000, 1500)) return false;
 
   int a = body.indexOf("<friendlyName>");
   int b = body.indexOf("</friendlyName>");

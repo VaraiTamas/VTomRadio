@@ -130,6 +130,10 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a>  
 
+## v0.3.9
+- DLNA szerver beállítások és szerverek keresése átkerült a webes felületre a myoptions.h fájlból.
+- DLNA kliensés szerver közötti válaszidők javítása.
+- Görög névnaplista optimalizálása ([PR#31](https://github.com/VaraiTamas/VTomRadio/pull/31)) és mozgó ünnepnapok beépítése ([PR#32](https://github.com/VaraiTamas/VTomRadio/pull/32)). (by Antreas Mpokas)
 ## v0.3.8   
 - **Időzóna:** az óra/perc eltolás helyett POSIX TZ szabály adja meg az időzónát, így a nyári és téli időszámítás közti váltás automatikus. A webes felületen előre beállított időzónák közül lehet választani, vagy saját szabályt megadni. A régi beállítások automatikusan átkerülnek az új formátumba (konfigurációs verzió: 12). Az RTC mostantól UTC időt tárol, és induláskor ebből áll be a rendszeróra. 
 - **Hangakadás ellen:** nagyobb az I²S DMA-puffer (12 helyett 20 darab). Az audiopuffer valódi mutexet használ prioritásöröklődéssel. Ha minden hangszínszabályzó-sáv 0 dB, a szűrő kimarad. Az eseménysor szálbiztos lett.

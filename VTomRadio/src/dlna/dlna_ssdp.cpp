@@ -63,8 +63,19 @@ size_t DlnaSSDP::discover(DlnaServerInfo* out, size_t maxServers, uint32_t liste
   }
   sendSearch(nullptr);
 
+  // MX is 1 s, so servers answer within about a second: once some have answered and it
+  // has gone quiet, waiting for the full window only adds delay.
   const unsigned long start = millis();
+  unsigned long lastFound = start;
+  bool resent = false;
   while (millis() - start < listenMs && count < maxServers) {
+    const unsigned long now = millis();
+    if (count > 0 && now - start > 1200 && now - lastFound > 500) break;
+    if (count == 0 && !resent && now - start > 800) {
+      sendSearch(nullptr);   // UDP is lossy: repeat the query once if nothing answered yet
+      resent = true;
+    }
+
     String url, host;
     uint16_t port;
     if (!readResponse(url)) {
@@ -79,6 +90,7 @@ size_t DlnaSSDP::discover(DlnaServerInfo* out, size_t maxServers, uint32_t liste
     }
     if (dup || url.length() >= sizeof(out[0].location)) continue;
 
+    lastFound = millis();
     DlnaServerInfo& s = out[count++];
     s = {};
     strlcpy(s.ip, host.c_str(), sizeof(s.ip));
