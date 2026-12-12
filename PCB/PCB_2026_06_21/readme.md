@@ -197,8 +197,7 @@ Az infravörös led tápjára párhuzamosan kell kötni egy 10μF elektrolit és
 ## A PCB -hez tartozó teljes "myoptions.h" tartalom.
 ```cpp
 // clang-format off
-/* https://trip5.github.io/ehRadio_myoptions/generator.html
-   https://github.com/VaraiTamas/VTomRadio.git
+/* https://github.com/VaraiTamas/VTomRadio.git
    Használat előtt olvasd el!!! - Read the before use !!!
    https://github.com/VaraiTamas/VTomRadio/blob/main/README.md !!!
 
