@@ -17,7 +17,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 
 #define USE_BUILTIN_LED false /* The RGB LED does not turn on.. */
 
-/* Arduino OTA Support */
+/*----- Arduino OTA Support -----*/
  #define USE_OTA true                    /* Enable OTA updates from Arduino IDE */
 // #define OTA_PASS "myotapassword12345"   /* OTA password for secure updates */
 
@@ -36,9 +36,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 /*----- LovyanGFX SPI bus speed -----*/
 /* Instabil kijelző esetén használd csak. A használható értékek 24, 26, 28, 30, 32, 36 MHz */
 /* Unstable display, use . Usable values ​​are 24, 26, 28, 30, 32, 36 MHz */
-#  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
-#  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
-#  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
+#define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
+#define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
+#define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
 
 
 /*----- SCREEN ROTATION -----*/
