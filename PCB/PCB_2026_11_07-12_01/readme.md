@@ -1,4 +1,5 @@
-# PCB verzió 2026.11.07 és 2026.12.01 
+# PCB verzió 2026.11.07 és 2026.12.01 és 2026.12.10
+- A 2026.12.10 verzióból kikerült az LCD kijelző Power Select kapcsolója. Azokon a lapokon ahol ez még meg van, ne használd a 3.3V -os lehetőséget mert akkor nem kapcsol be a MOSFET és nem kapja meg az alaplap a tápellátást !!! Az LCD kijelző így mindig a +5V-ot kapja, de egy jumper összezárásával csak. Ha azt tepasztalod főképpen ILI kijelzőkön, hogy szétesik a kép vagy a szín, akkor ezen a jumperen keresztül tudsz 2 darab diódát sorbakötni a tápellátásba és így az LCD tápja 1.2 Voltot esik és jobban tűri a 80MHz-es jeleket.
 - A 2026.12.01 verzió kiegészült a D1 dióda és az R12 ellenállással, ami az SD kártyaolvasó stabilitását javítja abban az esetben, ha közös MISO vezetéket használ a kijelző SPI touch paneljével. Az alkatészek beforrasztása minden esetben ajánlott. A D1 dióda elhagyása az SD csatlakozó SPI_MISO jelének szakadását jelenti!
 - Mindkét verzióban most jelent meg a Bluetooth modul csatlakozási lehetősége. A bluetooth modul típusa: FSC-BT1058. A program a modul használatát a megfelelő szoftverbeállításokkal támogatja.
 - Tesztelés céllal kiépítésre került az ESP32N16R8 USB csatlakozója.
@@ -15,6 +16,7 @@
 - **PCB mérete:** 98 × 100 mm
 - Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_11_07.png](../../PCB/PCB_2026_11_07/pcb_wiring_diagram_2026_11_07.png)  
 - Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_12_01.png](../../PCB/PCB_2026_12_01/pcb_wiring_diagram_2026_12_01.png)  
+- Kapcsolási rajz PDF formátumban letölthető: [pcb_wiring_diagram_2026_12_10.pdf](../../PCB/PCB_2026_12_10/pcb_wiring_diagram_2026_12_10.pdf)  
 - **R1-R2** az I2C busz SCL és SCA felhúzóellenállásai. 4.7kΩ (Capacitive touch és RTC modul DS3231 használja.)   
 - **R3** az I2C TOUCH -> INT GPIO 17 felhúzóellenállása. 4.7kΩ
 - **R4** az I2C TOUCH -> RST GPIO 7 felhúzóellenállása. 4.7kΩ   
