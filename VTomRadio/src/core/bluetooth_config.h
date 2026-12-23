@@ -105,6 +105,19 @@
 #define BT_ROLE_SWITCH_PROBE_DELAY_MS 1500
 #define BT_ROLE_SWITCH_TIMEOUT_MS 45000
 #define BT_ROLE_SWITCH_MAX_ATTEMPTS 3
+// The startup probe waits this long for OK after AT (module still rebooting),
+// and gives up waiting after this many AT attempts.
+#define BT_STARTUP_AT_ACK_TIMEOUT_MS 1000
+#define BT_STARTUP_AT_MAX_TRIES 4
+
+// A rejected AT+SCAN is repeated after AT+SCAN=0, because the module refuses
+// a new scan while another (e.g. its own automatic one) is still running.
+#define BT_SCAN_RETRY_MAX 3
+#define BT_SCAN_RETRY_DELAY_MS 300
+#define BT_SCAN_RETRY_STOP_SETTLE_MS 800
+// Scan results are only a snapshot; drop them after this long so a speaker
+// that has been switched off does not stay in the WebUI's available list.
+#define BT_SCAN_RESULT_TTL_MS 45000
 
 // For possible later 24/32-bit RX tests: 16 = upper 16 bits,
 // 8 = middle 16 bits, 0 = lower 16 bits.

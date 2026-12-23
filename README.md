@@ -132,6 +132,10 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a>  
 
+## v0.3.10
+- Bluetooth modul támogatás az alábbi verziókra:   
+  - FSC-BT1058,V2.1.0,20260603   
+  - FSC-BT1058,V2.1.2,20260923
 ## v0.3.9
 - DLNA szerver beállítások és szerverek keresése átkerült a webes felületre a myoptions.h fájlból.
 - DLNA kliensés szerver közötti válaszidők javítása.

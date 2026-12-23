@@ -238,6 +238,7 @@ Az infravörös led tápjára párhuzamosan kell kötni egy 10μF elektrolit és
 
 // #define HEAP_DBG
 // #define BT_DEBUG  // Bluetooth diagnostics; INFO needs CORE_DEBUG_LEVEL >= 3, UART tracing >= 4
+// #define BT_AT_DBG // Print every AT line to the serial monitor as BT_TX--> / BT_RX-->, independent of BT_DEBUG
 // #define AUDIO_TIMING_LOG  // Report I2S timing and task wake delays without changing other audio logs.
 
 /* Itt tudod beállítani a program nyelvét
@@ -251,11 +252,11 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 
 #define USE_BUILTIN_LED false /* The RGB LED does not turn on.. */
 
-/* Arduino OTA Support */
+/*----- Arduino OTA Support -----*/
  #define USE_OTA true                    /* Enable OTA updates from Arduino IDE */
 // #define OTA_PASS "myotapassword12345"   /* OTA password for secure updates */
 
-/* HTTP Authentication */
+/*----- HTTP Authentication -----*/
 // #define HTTP_USER ""               /* HTTP basic authentication username */
 // #define HTTP_PASS ""               /* HTTP basic authentication password */
 
@@ -321,7 +322,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 #define BT_I2S_RX_DATA 41      // ESP RX  <- modul I2S_DOUT
 #define BT_I2S_TX_DATA 42      // ESP TX  -> modul I2S_DIN
 
-/*----- ENCODER 1 ------*/
+/*----- ENCODER 1 -----*/
 #define ENC_BTNL 39 // S1
 #define ENC_BTNR 38 // S2
 #define ENC_BTNB 21 // KEY
@@ -336,9 +337,10 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 //#define ENC2_HALFQUARD       true
 
 /*----- CLOCK MODUL RTC DS3132 -----*/
+//#define RTC_MODULE DS3231
 //#define RTC_SDA			     8
 //#define RTC_SCL			     9
-//#define RTC_MODULE DS3231
+
 
 /*----- REMOTE CONTROL INFRARED RECEIVER -----*/
 /*----- Alvásból ébresztéshez a GPIO 2 -őt kell használni -----*/
@@ -355,9 +357,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 #define WAKE_PIN2 ENC_BTNB
 
 /*----- SD CARD -----*/
- #define SDC_CS     3
- #define SD_SPIPINS 12, 13, 11, SDC_CS  // SCK, MISO, MOSI, CS
- #define SDSPISPEED 6000000
+// #define SDC_CS     3
+// #define SD_SPIPINS 12, 13, 11, SDC_CS  // SCK, MISO, MOSI, CS
+// #define SDSPISPEED 6000000
 
 /*----- Ezzel a beállítással nincs görgetés az időjárás sávon. -----*/
 /*----- With this setting there is no scrolling on the weather bar. -----*/
@@ -382,13 +384,12 @@ When music is not playing (stopped or volume is 0), the pin is set to LOW. This 
 /*----- If this is defined at radio startup, the first channel will always be set. -----*/
 //#define ALWAYS_START_FROM_FIRST
 
-/*----- by Zsolt Simon -----*/
-/*----- Tested on Synology NAS ----- */
+/*----- DLNA support -----*/
  #define USE_DLNA
- #define dlnaHost "192.168.1.200"
- #define dlnaIDX  21
 
-#define POWER_LED 15      // Button LED, DAC, RTC power on/off pin 
+ /*----- Button LED, DAC, RTC power on/off pin -----*/
+#define POWER_LED 15 
+
 
 ```
 ### Ha támogatni szeretnéd a munkámat itt meghívhatsz egy kávéra!!!     

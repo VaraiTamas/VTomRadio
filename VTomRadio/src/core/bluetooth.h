@@ -14,6 +14,7 @@
 #include <Arduino.h>
 #include <driver/i2s_std.h>
 #include "bt_pcm_gain.h"
+#include "bt_role_protocol.h"
 
 enum btState_e : uint8_t {
     BT_STATE_UNKNOWN    = 0,
@@ -21,12 +22,6 @@ enum btState_e : uint8_t {
     BT_STATE_PLAYING    = 2,  // BT_PA
     BT_STATE_PAUSED     = 3,  // BT_STOP
     BT_STATE_DISC       = 4,  // BT_DISC - disconnected
-};
-
-enum btModuleRole_e : uint8_t {
-    BT_ROLE_UNKNOWN = 0,
-    BT_ROLE_SINK,
-    BT_ROLE_SOURCE,
 };
 
 enum btSourceOutputMode_e : uint8_t {
@@ -291,6 +286,12 @@ class BluetoothPlayer {
     void finishInputUiCommand(bool success, const char* message, bool warning = false);
     void invalidateStartupProbe(uint32_t delayMs);
     bool roleConfigurationMatches(btModuleRole_e role) const;
+    void scheduleScanRetry();
+    void serviceScanRetry();
+    void expireScanCache();
+    const char* roleChangeCommand(btModuleRole_e role) const;
+    void handleReportedRole(btModuleRole_e reportedRole, uint32_t rawValue,
+                            const char* source);
     void completeRoleTransition();
     void failRoleTransition(const char* reason);
     void parseLine(char* line);
@@ -401,6 +402,17 @@ class BluetoothPlayer {
     uint8_t        _startupProbeStep = 0;
     uint32_t       _nextStartupProbeMs = 0;
     bool           _startupProbeComplete = false;
+    bool           _startupProbeAtAcked = false;
+    uint8_t        _startupProbeAtTries = 0;
+    // Newer module firmware (V2.1.2) rejects AT+MODCFG and uses
+    // AT+PROFILE=171/339 for the receiver/transmitter role instead.
+    enum RoleCommandKind : uint8_t {
+        ROLE_CMD_UNKNOWN = 0,
+        ROLE_CMD_MODCFG,
+        ROLE_CMD_PROFILE,
+    };
+    RoleCommandKind _roleCmd = ROLE_CMD_UNKNOWN;
+    bool           _lastAtWasModcfgQuery = false;
     bool           _startupRoleReconcilePending = true;
     bool           _bootBtDisableSent = false;
     uint8_t        _autoConnectSyncAttempts = 0;
@@ -515,6 +527,23 @@ class BluetoothPlayer {
     int8_t            _moduleLinkCfg = -1;      // AT+LINKCFG Param1 (source auto scan/connect)
     int8_t            _moduleLinkScanMode = -1; // AT+LINKCFG Param2
     bool              _linkCfgTarget = true;
+    // Newer firmware refuses AT+SCAN while a scan is already running, and its
+    // own LINKCFG auto scan/connect keeps one running. A rejected scan turns
+    // LINKCFG off once, stops the running scan and repeats the request; the
+    // persistent-setting sync then leaves LINKCFG alone until the preference
+    // changes.
+    enum ScanLinkCfgRetry : uint8_t {
+        SCAN_LINKCFG_NONE = 0,
+        SCAN_LINKCFG_DISABLING,  // waiting for the LINKCFG write/read-back
+        SCAN_LINKCFG_WAITING,    // timed AT+SCAN=0, then scan again
+        SCAN_LINKCFG_RETRIED,    // scan repeated; further ERRORs are counted
+    };
+    ScanLinkCfgRetry  _scanLinkCfgRetry = SCAN_LINKCFG_NONE;
+    bool              _scanRetryStopSent = false;
+    uint32_t          _sourceScanCacheStampMs = 0;
+    uint8_t           _scanRetryCount = 0;
+    uint32_t          _scanRetryAtMs = 0;
+    bool              _linkCfgSuppressedForScan = false;
     bool              _sourceRouteApplyPending = true;
     bool              _sourceRouteVerifyPending = false;
     bool              _sourceBluetoothTarget = true;

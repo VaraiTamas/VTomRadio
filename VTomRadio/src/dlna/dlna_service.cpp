@@ -140,9 +140,17 @@ size_t dlnaDiscover(String& json) {
     if (!desc.fetchFriendlyName(list[i].location, list[i].name, sizeof(list[i].name))) {
       strlcpy(list[i].name, "DLNA server", sizeof(list[i].name));
     }
-    char item[112];
-    snprintf(item, sizeof(item), "%s{\"ip\":\"%s\",\"port\":%u,\"name\":\"%s\"}", i ? "," : "", list[i].ip, (unsigned)list[i].port, list[i].name);
-    json += item;
+    if (i) json += ',';
+    json += "{\"ip\":\"";
+    json += list[i].ip;
+    json += "\",\"port\":";
+    json += (unsigned)list[i].port;
+    json += ",\"name\":\"";
+    for (const char* p = list[i].name; *p; ++p) {
+      if (*p == '"' || *p == '\\') json += '\\';
+      if ((unsigned char)*p >= 0x20) json += *p;
+    }
+    json += "\"}";
     vTaskDelay(1);
   }
   json += "]}";

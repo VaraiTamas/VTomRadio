@@ -1,9 +1,23 @@
+// clang-format off
+/* https://github.com/VaraiTamas/VTomRadio.git
+   Használat előtt olvasd el!!! - Read the before use !!!
+   https://github.com/VaraiTamas/VTomRadio/blob/main/README.md !!!
+
+  - A sor elején a // jel inaktívvá teszi a parancsot ezért a fordító nem veszi figyelembe! 
+    Ezzel tudod beállítani a te hardveredmek megfelelő összeállítást.
+  - The // sign at the beginning of the line makes the command inactive, so the compiler ignores it! 
+    This allows you to set the appropriate configuration for your hardware.
+*/
+
+#pragma once
+
 #ifndef ARDUINO_ESP32S3_DEV
     #define ARDUINO_ESP32S3_DEV
 #endif
 
 // #define HEAP_DBG
 // #define BT_DEBUG  // Bluetooth diagnostics; INFO needs CORE_DEBUG_LEVEL >= 3, UART tracing >= 4
+// #define BT_AT_DBG // Print every AT line to the serial monitor as BT_TX--> / BT_RX-->, independent of BT_DEBUG
 // #define AUDIO_TIMING_LOG  // Report I2S timing and task wake delays without changing other audio logs.
 
 /* Itt tudod beállítani a program nyelvét
@@ -21,7 +35,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
  #define USE_OTA true                    /* Enable OTA updates from Arduino IDE */
 // #define OTA_PASS "myotapassword12345"   /* OTA password for secure updates */
 
-/* HTTP Authentication */
+/*----- HTTP Authentication -----*/
 // #define HTTP_USER ""               /* HTTP basic authentication username */
 // #define HTTP_PASS ""               /* HTTP basic authentication password */
 
@@ -36,9 +50,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 /*----- LovyanGFX SPI bus speed -----*/
 /* Instabil kijelző esetén használd csak. A használható értékek 24, 26, 28, 30, 32, 36 MHz */
 /* Unstable display, use . Usable values ​​are 24, 26, 28, 30, 32, 36 MHz */
-#define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
-#define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
-#define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
+ //#  define LGFX_LCD_FREQ_WRITE 24000000             // original: 40000000
+ #  define LGFX_LCD_FREQ_READ  10000000             // original: 16000000
+ #  define LGFX_TOUCH_SPI_FREQ   800000             // original: 2500000
 
 
 /*----- SCREEN ROTATION -----*/
@@ -87,7 +101,7 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 #define BT_I2S_RX_DATA 41      // ESP RX  <- modul I2S_DOUT
 #define BT_I2S_TX_DATA 42      // ESP TX  -> modul I2S_DIN
 
-/*----- ENCODER 1 ------*/
+/*----- ENCODER 1 -----*/
 #define ENC_BTNL 39 // S1
 #define ENC_BTNR 38 // S2
 #define ENC_BTNB 21 // KEY
@@ -102,9 +116,10 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 //#define ENC2_HALFQUARD       true
 
 /*----- CLOCK MODUL RTC DS3132 -----*/
+//#define RTC_MODULE DS3231
 //#define RTC_SDA			     8
 //#define RTC_SCL			     9
-//#define RTC_MODULE DS3231
+
 
 /*----- REMOTE CONTROL INFRARED RECEIVER -----*/
 /*----- Alvásból ébresztéshez a GPIO 2 -őt kell használni -----*/
@@ -121,9 +136,9 @@ Supported languages: HU, PL, NL, GR, DE, CZ, SK, EN, MK (UA Local/namedays/named
 #define WAKE_PIN2 ENC_BTNB
 
 /*----- SD CARD -----*/
- #define SDC_CS     3
- #define SD_SPIPINS 12, 13, 11, SDC_CS  // SCK, MISO, MOSI, CS
- #define SDSPISPEED 6000000
+// #define SDC_CS     3
+// #define SD_SPIPINS 12, 13, 11, SDC_CS  // SCK, MISO, MOSI, CS
+// #define SDSPISPEED 6000000
 
 /*----- Ezzel a beállítással nincs görgetés az időjárás sávon. -----*/
 /*----- With this setting there is no scrolling on the weather bar. -----*/

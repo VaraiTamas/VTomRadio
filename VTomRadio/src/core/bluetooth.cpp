@@ -30,6 +30,14 @@
 #define BT_LOG_D(...) do {} while (0)
 #endif
 
+// BT_AT_DBG: mirror every AT line to the serial monitor, independent of
+// BT_DEBUG and CORE_DEBUG_LEVEL.
+#ifdef BT_AT_DBG
+#define BT_AT_TRACE(prefix, text) Serial.printf(prefix " %s\r\n", (text))
+#else
+#define BT_AT_TRACE(prefix, text) do {} while (0)
+#endif
+
 #if !defined(BT_UART_TX) || !defined(BT_UART_RX) || !defined(BT_UART_BAUD) || \
     !defined(BT_I2S_BCK) || !defined(BT_I2S_LRCK) || \
     !defined(BT_I2S_RX_DATA) || !defined(BT_I2S_TX_DATA)
@@ -235,6 +243,8 @@ void BluetoothPlayer::begin() {
     _startupProbeStep = 0;
     _nextStartupProbeMs = millis() + 1500U;
     _startupProbeComplete = false;
+    _startupProbeAtAcked = false;
+    _startupProbeAtTries = 0;
     _startupRoleReconcilePending = true;
     __atomic_store_n(&_moduleRole, BT_ROLE_UNKNOWN, __ATOMIC_RELEASE);
     _moduleI2sCfg = -1;
@@ -407,6 +417,8 @@ void BluetoothPlayer::sendAT(const char* cmd) {
     _uart.print(cmd);
     _uart.print("\r\n");
     _lastAtTxMs = millis();
+    BT_AT_TRACE("BT_TX-->", cmd);
+    _lastAtWasModcfgQuery = btIsModcfgQuery(cmd);
     BT_LOG_D("##[BT]# TX: %s", cmd);
 }
 
@@ -587,6 +599,8 @@ const char* BluetoothPlayer::roleTransitionStateName() const {
 
 void BluetoothPlayer::invalidateStartupProbe(uint32_t delayMs) {
     _startupProbeStep = 0;
+    _startupProbeAtAcked = false;
+    _startupProbeAtTries = 0;
     _nextStartupProbeMs = millis() + delayMs;
     _startupProbeComplete = false;
     __atomic_store_n(&_moduleRole, BT_ROLE_UNKNOWN, __ATOMIC_RELEASE);
@@ -637,6 +651,43 @@ void BluetoothPlayer::invalidateStartupProbe(uint32_t delayMs) {
     _sourceRouteNextActionMs = 0;
     _sourceReconnectAfterEnable = false;
     _sourceReconnectNextActionMs = 0;
+}
+
+const char* BluetoothPlayer::roleChangeCommand(btModuleRole_e role) const {
+    return btRoleChangeCommand(_roleCmd == ROLE_CMD_PROFILE, role);
+}
+
+void BluetoothPlayer::handleReportedRole(btModuleRole_e reportedRole,
+                                         uint32_t rawValue,
+                                         const char* source) {
+    __atomic_store_n(&_moduleRole, reportedRole, __ATOMIC_RELEASE);
+    if (!roleTransitionBusy()) {
+        __atomic_store_n(&_requestedRole, reportedRole, __ATOMIC_RELEASE);
+    }
+    _sourceAudioPathReady = false;
+    _sourceAudioEnablePending = false;
+    _sourceAudioEnableDeadlineMs = 0;
+    _sourceAudioEnableAttempts = 0;
+    _nextSourceAudioEnableMs = 0;
+    BT_LOG_I("##[BT]# module role (%s): %s (%u)", source,
+          _moduleRole == BT_ROLE_SINK ? "sink" :
+          _moduleRole == BT_ROLE_SOURCE ? "source" : "unknown",
+          (unsigned)rawValue);
+    netserver.btSourceStateToWs(
+        0, moduleRoleName(_moduleRole),
+        static_cast<uint8_t>(_lastA2dpStatus), _sourceScanActive,
+        _sourceConnectPending, _sourceConnectedAddress,
+        _sourceConnectedName);
+    if (_moduleRole == BT_ROLE_SOURCE && bridgeRunningOrPending()) {
+        stopBridge();
+        BT_LOG_I("##[BT-TX]# receive bridge stopped after source-role detection");
+    }
+    if (_moduleRole != BT_ROLE_SOURCE && (sourceToneRunning() || sourceRadioRunning())) {
+        stopSourceRadio();
+        stopSourceTone();
+        BT_LOG_I("##[BT-TX]# source output stopped after sink-role detection");
+    }
+    if (_moduleRole == BT_ROLE_SINK) sendAT("AT+A2DPRES");
 }
 
 bool BluetoothPlayer::roleConfigurationMatches(btModuleRole_e role) const {
@@ -882,18 +933,25 @@ void BluetoothPlayer::serviceRoleTransition() {
             }
 
             if (_moduleRole != _requestedRole) {
+                if (_roleCmd == ROLE_CMD_UNKNOWN) {
+                    // Never guess the command dialect of an unidentified
+                    // firmware; wait for the probe to detect it.
+                    return;
+                }
                 if (_roleChangeAttempts >= BT_ROLE_SWITCH_MAX_ATTEMPTS) {
-                    failRoleTransition("MODCFG verification failed");
+                    failRoleTransition("role verification failed");
+                    return;
+                }
+                const char* command = roleChangeCommand(_requestedRole);
+                if (!command) {
+                    failRoleTransition("unknown requested role");
                     return;
                 }
                 ++_roleChangeAttempts;
-                char command[20];
-                snprintf(command, sizeof(command), "AT+MODCFG=%u",
-                         _requestedRole == BT_ROLE_SOURCE ? 1U : 0U);
-                BT_LOG_I("##[BT-ROLE]# changing MODCFG (attempt %u/%u)",
-                      (unsigned)_roleChangeAttempts,
+                BT_LOG_I("##[BT-ROLE]# changing role with %s (attempt %u/%u)",
+                      command, (unsigned)_roleChangeAttempts,
                       (unsigned)BT_ROLE_SWITCH_MAX_ATTEMPTS);
-                sendAT(command); // MODCFG reboots the module automatically.
+                sendAT(command); // The module reboots automatically.
                 invalidateStartupProbe(BT_ROLE_SWITCH_PROBE_DELAY_MS);
                 _roleTransitionState = BT_ROLE_TRANSITION_WAIT_REBOOT;
                 _roleTransitionNextActionMs = now + BT_ROLE_SWITCH_PROBE_DELAY_MS;
@@ -1063,11 +1121,12 @@ void BluetoothPlayer::serviceStartupProbe() {
     if (static_cast<int32_t>(now - _nextStartupProbeMs) < 0) return;
 
     if (_startupProbeStep >= sizeof(queries) / sizeof(queries[0])) {
-        if (_moduleRole != BT_ROLE_UNKNOWN &&
+        if (_moduleRole != BT_ROLE_UNKNOWN && _roleCmd != ROLE_CMD_UNKNOWN &&
             _moduleI2sCfg >= 0 && _moduleAuxCfg >= 0) {
             _startupProbeComplete = true;
-            BT_LOG_I("##[BT]# staged startup probe complete: role=%s AUXCFG=%d I2SCFG=%d",
+            BT_LOG_I("##[BT]# staged startup probe complete: role=%s via %s AUXCFG=%d I2SCFG=%d",
                   _moduleRole == BT_ROLE_SOURCE ? "source" : "sink",
+                  _roleCmd == ROLE_CMD_PROFILE ? "PROFILE" : "MODCFG",
                   (int)_moduleAuxCfg, (int)_moduleI2sCfg);
         } else {
             _startupProbeStep = 0;
@@ -1077,6 +1136,24 @@ void BluetoothPlayer::serviceStartupProbe() {
         return;
     }
 
+    // After a (re)boot the module only answers once it is up again. Do not
+    // start the queries (or trust a stale value) before AT has returned OK.
+    if (_startupProbeStep == 1 && !_startupProbeAtAcked) {
+        if (static_cast<uint32_t>(now - _lastAtTxMs) < BT_STARTUP_AT_ACK_TIMEOUT_MS) {
+            return;
+        }
+        if (_startupProbeAtTries < BT_STARTUP_AT_MAX_TRIES) {
+            _startupProbeStep = 0;
+        } else {
+            log_w("##[BT]# module did not acknowledge AT; probing anyway");
+            _startupProbeAtTries = 0;
+        }
+    }
+
+    if (_startupProbeStep == 0) {
+        _startupProbeAtAcked = false;
+        ++_startupProbeAtTries;
+    }
     sendAT(queries[_startupProbeStep++]);
     _nextStartupProbeMs = now + 350U;
 }
@@ -2252,13 +2329,18 @@ void BluetoothPlayer::serviceAutoConnectSync() {
         return;
     }
     const bool wanted = autoConnectWanted();
+    // On V2.1.2 firmware LINKCFG makes the module scan non-stop while it has
+    // no link, which also blocks manual scans. Reconnection there relies on
+    // AUTOCONN and the player's own reconnect, so keep LINKCFG off.
+    const bool linkCfgWanted = wanted && _roleCmd != ROLE_CMD_PROFILE;
     const bool autoConnMismatch = _moduleAutoConnect >= 0 &&
         (_moduleAutoConnect != 0) != wanted;
     // AT+LINKCFG is the source role's automatic scan-and-connect switch. It
     // is independent of AT+AUTOCONN, persists in the module, and is only
     // valid for the source role.
     const bool linkCfgMismatch = _moduleRole == BT_ROLE_SOURCE &&
-        _moduleLinkCfg >= 0 && (_moduleLinkCfg != 0) != wanted;
+        !_linkCfgSuppressedForScan &&
+        _moduleLinkCfg >= 0 && (_moduleLinkCfg != 0) != linkCfgWanted;
     if (!autoConnMismatch) _autoConnectSyncAttempts = 0;
     if (!linkCfgMismatch) _linkCfgSyncAttempts = 0;
     // Try the write first, even with a link. Only when the module has refused
@@ -2293,7 +2375,7 @@ void BluetoothPlayer::serviceAutoConnectSync() {
         beginAutoConnectCommand(wanted, 0);
     } else if (doLinkCfg) {
         ++_linkCfgSyncAttempts;
-        beginLinkCfgCommand(wanted);
+        beginLinkCfgCommand(linkCfgWanted);
     } else {
         BT_LOG_I("##[BT-TX]# auto-connect is off: dropping the link that was established after boot");
         ++_bootDropCount;
@@ -2342,6 +2424,7 @@ bool BluetoothPlayer::setAutoConnect(bool enabled, uint8_t clientId) {
         return false;
     }
     config.saveValue(&config.store.btAutoConnect, enabled);
+    _linkCfgSuppressedForScan = false;
     _autoConnectSyncAttempts = 0;
     _linkCfgSyncAttempts = 0;
     publishSourceUiSnapshot(clientId);
@@ -2461,6 +2544,7 @@ void BluetoothPlayer::publishSourceUiSnapshot(uint8_t clientId) const {
 bool BluetoothPlayer::beginSourceScan(uint8_t seconds, uint8_t clientId) {
     seconds = constrain(seconds, static_cast<uint8_t>(3),
                         static_cast<uint8_t>(30));
+    _sourceScanRequestedSeconds = seconds;
     memset(_sourceScanDevices, 0, sizeof(_sourceScanDevices));
     _sourceScanDeviceCount = 0;
     _sourceScanActive = true;
@@ -2524,6 +2608,8 @@ bool BluetoothPlayer::startSourceScan(uint8_t seconds, uint8_t clientId) {
         return false;
     }
 
+    _scanLinkCfgRetry = SCAN_LINKCFG_NONE;
+    _scanRetryCount = 0;
     seconds = constrain(seconds, static_cast<uint8_t>(3),
                         static_cast<uint8_t>(30));
     if (_lastA2dpStatus == 2 || _sourceConnectPending) {
@@ -2708,6 +2794,8 @@ void BluetoothPlayer::finishSourceScan(const char* state,
     }
     _sourceScanActive = false;
     _sourceScanDeadlineMs = 0;
+    _sourceScanCacheStampMs = millis();
+    _scanLinkCfgRetry = SCAN_LINKCFG_NONE;
     if (_sourceUiCommand == SOURCE_UI_COMMAND_SCAN ||
         _sourceUiCommand == SOURCE_UI_COMMAND_STOP_SCAN) {
         _sourceUiCommand = SOURCE_UI_COMMAND_NONE;
@@ -2835,7 +2923,57 @@ void BluetoothPlayer::retryOrFailSourceOutputRoute(const char* reason) {
         "Could not change the Bluetooth output route");
 }
 
+void BluetoothPlayer::scheduleScanRetry() {
+    ++_scanRetryCount;
+    _scanLinkCfgRetry = SCAN_LINKCFG_WAITING;
+    _scanRetryStopSent = false;
+    _scanRetryAtMs = millis() + BT_SCAN_RETRY_DELAY_MS;
+}
+
+void BluetoothPlayer::serviceScanRetry() {
+    if (_scanLinkCfgRetry != SCAN_LINKCFG_WAITING) return;
+    const uint32_t now = millis();
+    if (!_sourceScanActive || _moduleRole != BT_ROLE_SOURCE ||
+        (_lastA2dpStatus >= 3 && _lastA2dpStatus <= 5)) {
+        _scanLinkCfgRetry = SCAN_LINKCFG_NONE;
+        return;
+    }
+    if (_sourceUiCommand != SOURCE_UI_COMMAND_NONE ||
+        static_cast<int32_t>(now - _scanRetryAtMs) < 0 ||
+        static_cast<uint32_t>(now - _lastAtTxMs) < BT_AT_COMMAND_GUARD_MS) {
+        return;
+    }
+    if (!_scanRetryStopSent) {
+        // Stop whatever scan the module is still running; a new one is
+        // refused until it has ended.
+        _scanRetryStopSent = true;
+        _scanRetryAtMs = now + BT_SCAN_RETRY_STOP_SETTLE_MS;
+        sendAT("AT+SCAN=0");
+        return;
+    }
+    _scanLinkCfgRetry = SCAN_LINKCFG_RETRIED;
+    beginSourceScan(_sourceScanRequestedSeconds, 0);
+}
+
+void BluetoothPlayer::expireScanCache() {
+    if (_sourceScanDeviceCount == 0 || _sourceScanActive ||
+        _sourceUiCommand != SOURCE_UI_COMMAND_NONE || _sourceConnectPending ||
+        _sourceSwitchState != SOURCE_SWITCH_IDLE) {
+        return;
+    }
+    if (static_cast<uint32_t>(millis() - _sourceScanCacheStampMs) <
+        BT_SCAN_RESULT_TTL_MS) {
+        return;
+    }
+    memset(_sourceScanDevices, 0, sizeof(_sourceScanDevices));
+    _sourceScanDeviceCount = 0;
+    BT_LOG_I("##[BT-TX]# stale scan results dropped");
+    publishSourceUiSnapshot(0);
+}
+
 void BluetoothPlayer::serviceSourceDeviceControl() {
+    serviceScanRetry();
+    expireScanCache();
     const uint32_t now = millis();
     if (_sourceUiCommand != SOURCE_UI_COMMAND_NONE &&
         static_cast<int32_t>(now - _sourceUiCommandDeadlineMs) >= 0) {
@@ -2862,6 +3000,11 @@ void BluetoothPlayer::serviceSourceDeviceControl() {
         if (timedOut == SOURCE_UI_COMMAND_SET_LINKCFG ||
             timedOut == SOURCE_UI_COMMAND_VERIFY_LINKCFG) {
             log_w("##[BT-TX]# LINKCFG command response timeout");
+            if (_scanLinkCfgRetry == SCAN_LINKCFG_DISABLING) {
+                _scanLinkCfgRetry = SCAN_LINKCFG_RETRIED;
+                finishSourceScan("error",
+                                 "Bluetooth module rejected the scan command");
+            }
             return;
         }
         if (timedOut == SOURCE_UI_COMMAND_SCAN ||
@@ -3659,6 +3802,7 @@ void BluetoothPlayer::handleSourceScanResult(const char* value) {
     }
 
     btSourceScanDevice_t& device = _sourceScanDevices[target];
+    _sourceScanCacheStampMs = millis();
     strlcpy(device.address, fields[2], sizeof(device.address));
     device.rssi = static_cast<int16_t>(constrain(parsedRssi, -127L, 0L));
     if (copyNameLength > 0) {
@@ -3931,6 +4075,7 @@ void BluetoothPlayer::handleA2dpStatus(uint32_t status) {
 }
 
 void BluetoothPlayer::parseLine(char* line) {
+    BT_AT_TRACE("BT_RX-->", line);
     BT_LOG_D("##[BT]# RX: %s", line);
 
     // The normal parser intentionally keeps routine OK/ERROR and unsupported
@@ -3940,6 +4085,22 @@ void BluetoothPlayer::parseLine(char* line) {
         Serial.printf("##[BT-LAB]# RX: %s\r\n", line);
         if (!strcmp(line, "OK") || !strcmp(line, "ERROR")) {
             _consoleCommandPending = false;
+        }
+    }
+
+    if (!strcmp(line, "OK")) {
+        _lastAtWasModcfgQuery = false;
+        if (!_startupProbeComplete && _startupProbeStep == 1) {
+            _startupProbeAtAcked = true;
+        }
+    } else if (!strcmp(line, "ERROR") && _lastAtWasModcfgQuery) {
+        // Only an explicit ERROR to the AT+MODCFG query selects the newer
+        // AT+PROFILE dialect; a timeout or noise never does.
+        _lastAtWasModcfgQuery = false;
+        if (_roleCmd != ROLE_CMD_PROFILE) {
+            _roleCmd = ROLE_CMD_PROFILE;
+            __atomic_store_n(&_moduleRole, BT_ROLE_UNKNOWN, __ATOMIC_RELEASE);
+            BT_LOG_I("##[BT]# AT+MODCFG rejected; module role is managed with AT+PROFILE");
         }
     }
 
@@ -4245,6 +4406,11 @@ void BluetoothPlayer::parseLine(char* line) {
                     _lastA2dpStatus >= 2 && _lastA2dpStatus <= 5;
                 log_w("##[BT-TX]# module rejected AT+LINKCFG (linked=%d)",
                       (int)_linkCfgRefusedLinked);
+                if (_scanLinkCfgRetry == SCAN_LINKCFG_DISABLING) {
+                    _scanLinkCfgRetry = SCAN_LINKCFG_RETRIED;
+                    finishSourceScan("error",
+                                     "Bluetooth module rejected the scan command");
+                }
             }
             return;
         }
@@ -4257,6 +4423,17 @@ void BluetoothPlayer::parseLine(char* line) {
                       _linkCfgTarget ? "enabled" : "disabled");
             } else {
                 log_w("##[BT-TX]# AT+LINKCFG read-back verification failed");
+            }
+            if (_scanLinkCfgRetry == SCAN_LINKCFG_DISABLING) {
+                if (verified && _moduleRole == BT_ROLE_SOURCE &&
+                    !(_lastA2dpStatus >= 3 && _lastA2dpStatus <= 5)) {
+                    _linkCfgSuppressedForScan = true;
+                    scheduleScanRetry();
+                } else {
+                    _scanLinkCfgRetry = SCAN_LINKCFG_RETRIED;
+                    finishSourceScan("error",
+                                     "Bluetooth module rejected the scan command");
+                }
             }
             return;
         }
@@ -4422,6 +4599,27 @@ void BluetoothPlayer::parseLine(char* line) {
         }
 
         if (failed) {
+            if (completedCommand == SOURCE_UI_COMMAND_SCAN &&
+                _moduleRole == BT_ROLE_SOURCE &&
+                !(_lastA2dpStatus >= 2 && _lastA2dpStatus <= 5)) {
+                if (_scanLinkCfgRetry == SCAN_LINKCFG_NONE &&
+                    _moduleLinkCfg == 1) {
+                    // The module's own automatic scan/connect (LINKCFG)
+                    // blocks manual scans on newer firmware. Turn it off,
+                    // then stop its scan and repeat the request.
+                    _scanLinkCfgRetry = SCAN_LINKCFG_DISABLING;
+                    log_w("##[BT-TX]# scan rejected while LINKCFG is enabled; disabling LINKCFG and retrying");
+                    beginLinkCfgCommand(false);
+                    return;
+                }
+                if (_scanLinkCfgRetry != SCAN_LINKCFG_DISABLING &&
+                    _scanRetryCount < BT_SCAN_RETRY_MAX) {
+                    log_w("##[BT-TX]# scan rejected (module probably still scanning); retry %u",
+                          (unsigned)(_scanRetryCount + 1));
+                    scheduleScanRetry();
+                    return;
+                }
+            }
             if (completedCommand == SOURCE_UI_COMMAND_SCAN ||
                 completedCommand == SOURCE_UI_COMMAND_STOP_SCAN) {
                 finishSourceScan("error",
@@ -4664,8 +4862,19 @@ void BluetoothPlayer::parseLine(char* line) {
         return;
     }
     if (!strncmp(line, "+PROFILE=", 9)) {
-        _moduleProfile = static_cast<int32_t>(parseUnsignedValue(line));
-        BT_LOG_I("##[BT]# module profile bitmap: %ld", (long)_moduleProfile);
+        const uint32_t value = parseUnsignedValue(line);
+        _moduleProfile = static_cast<int32_t>(value);
+        BT_LOG_I("##[BT]# module profile value: %ld", (long)_moduleProfile);
+        if (_roleCmd == ROLE_CMD_PROFILE) {
+            // 171 = receiver (sink), 339 = transmitter (source). Any other
+            // value leaves the role unknown so nothing is written.
+            const btModuleRole_e reportedRole = btRoleFromProfile(value);
+            if (reportedRole == BT_ROLE_UNKNOWN) {
+                log_w("##[BT]# unknown PROFILE value %u; module role unknown",
+                      (unsigned)value);
+            }
+            handleReportedRole(reportedRole, value, "PROFILE");
+        }
         return;
     }
     if (!strncmp(line, "+NAME=", 6)) {
@@ -4713,38 +4922,9 @@ void BluetoothPlayer::parseLine(char* line) {
     }
     if (!strncmp(line, "+MODCFG=", 8)) {
         const uint32_t role = parseUnsignedValue(line);
-        const btModuleRole_e reportedRole =
-            role == 0 ? BT_ROLE_SINK
-                      : role == 1 ? BT_ROLE_SOURCE : BT_ROLE_UNKNOWN;
-        __atomic_store_n(&_moduleRole, reportedRole, __ATOMIC_RELEASE);
-        if (!roleTransitionBusy()) {
-            __atomic_store_n(&_requestedRole, reportedRole,
-                             __ATOMIC_RELEASE);
-        }
-        _sourceAudioPathReady = false;
-        _sourceAudioEnablePending = false;
-        _sourceAudioEnableDeadlineMs = 0;
-        _sourceAudioEnableAttempts = 0;
-        _nextSourceAudioEnableMs = 0;
-        BT_LOG_I("##[BT]# module role: %s (%u)",
-              _moduleRole == BT_ROLE_SINK ? "sink" :
-              _moduleRole == BT_ROLE_SOURCE ? "source" : "unknown",
-              (unsigned)role);
-        netserver.btSourceStateToWs(
-            0, moduleRoleName(_moduleRole),
-            static_cast<uint8_t>(_lastA2dpStatus), _sourceScanActive,
-            _sourceConnectPending, _sourceConnectedAddress,
-            _sourceConnectedName);
-        if (_moduleRole == BT_ROLE_SOURCE && bridgeRunningOrPending()) {
-            stopBridge();
-            BT_LOG_I("##[BT-TX]# receive bridge stopped after source-role detection");
-        }
-        if (_moduleRole != BT_ROLE_SOURCE && (sourceToneRunning() || sourceRadioRunning())) {
-            stopSourceRadio();
-            stopSourceTone();
-            BT_LOG_I("##[BT-TX]# source output stopped after sink-role detection");
-        }
-        if (_moduleRole == BT_ROLE_SINK) sendAT("AT+A2DPRES");
+        const btModuleRole_e reportedRole = btRoleFromModcfg(role);
+        _roleCmd = ROLE_CMD_MODCFG;
+        handleReportedRole(reportedRole, role, "MODCFG");
         return;
     }
     if (!strncmp(line, "+DEVMOD:", 8)) {
@@ -4810,12 +4990,17 @@ void BluetoothPlayer::parseLine(char* line) {
         _sourceReconnectAfterEnable = false;
         _sourceReconnectNextActionMs = 0;
         _startupProbeStep = 0;
+        _startupProbeAtAcked = false;
+        _startupProbeAtTries = 0;
         _nextStartupProbeMs = millis() + 500U;
         _startupProbeComplete = false;
-        if (!strcmp(line + 8, "MASTER")) {
+        if (_roleCmd == ROLE_CMD_PROFILE) {
+            // The boot banner is not authoritative on this firmware; the
+            // role is read back with AT+PROFILE once the module answers AT.
+            __atomic_store_n(&_moduleRole, BT_ROLE_UNKNOWN, __ATOMIC_RELEASE);
+        } else if (!strcmp(line + 8, "MASTER")) {
             __atomic_store_n(&_moduleRole, BT_ROLE_SOURCE, __ATOMIC_RELEASE);
-        }
-        if (!strcmp(line + 8, "SLAVE")) {
+        } else if (!strcmp(line + 8, "SLAVE")) {
             __atomic_store_n(&_moduleRole, BT_ROLE_SINK, __ATOMIC_RELEASE);
         }
         if (!roleTransitionBusy() && _moduleRole != BT_ROLE_UNKNOWN) {
@@ -4859,6 +5044,12 @@ void BluetoothPlayer::parseLine(char* line) {
         return;
     }
     if (!strcmp(line, "+SCAN=E")) {
+        // The end of a scan that was running before our retry is not the end
+        // of the requested one.
+        if (_scanLinkCfgRetry == SCAN_LINKCFG_DISABLING ||
+            _scanLinkCfgRetry == SCAN_LINKCFG_WAITING) {
+            return;
+        }
         if (_sourceScanActive) {
             finishSourceScan("done", nullptr);
             BT_LOG_I("##[BT-TX]# source device scan finished: %u device(s)",
