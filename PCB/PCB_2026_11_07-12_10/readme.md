@@ -400,4 +400,3 @@ When music is not playing (stopped or volume is 0), the pin is set to LOW. This 
 </a>
 
 ### Ez a PCB verzió legyártható a [jlcpcb.com](https://jlcpcb.com/?from=AMOSWLDYVIS) oldalon a [yoradio_gerber.zip](../../PCB/PCB_2026_11_07-12_10/PCB_2026.12.10_gerber.zip)   fájl feltöltésével. 
-### A legfrissebb verzióhoz a megfelelő gerber fájlokat a [PCB_2026_11_07-12_10](../../PCB/PCB_2026_11_07-12_10/PCB_2026.11.07-12.10_gerber.zip) könyvtárban találod.
