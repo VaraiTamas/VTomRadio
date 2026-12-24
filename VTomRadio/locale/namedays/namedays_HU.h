@@ -390,7 +390,7 @@ const char* const namedays[] = {
   "Teofil,Liberátusz",
   "Tamás,Péter",
   "Zénó,Flórián",
-  "Viktória,János",
+  "Viktória",
   "Ádám,Éva,Adél,Noé",
   "Eugénia,Anasztázia,Noel",
   "István",
