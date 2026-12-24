@@ -16,7 +16,9 @@ class ScrollWidget : public TextWidget {
     ~ScrollWidget();
     using Widget::init;
     void init(const char* separator, ScrollConfig conf, uint16_t fgcolor, uint16_t bgcolor);
-    void loop();
+    void loop() override { step(); }
+    bool step() override;
+    bool isHeavy() const override { return true; }
     void setText(const char* txt);
     void setText(const char* txt, const char* format);
     void setActive(bool act, bool clr);

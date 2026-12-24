@@ -170,19 +170,29 @@ void VuWidget::_draw() {
 
     const uint8_t  vu_decay_step = _vuConf.fadespeed;
     const uint16_t dimension = _vuConf.width;
-    const uint8_t  refresh_time = 33;
+    const uint8_t  refresh_time = 20;
+    // The fade and peak steps are tuned per this many ms, so the fall speed does not depend on the frame rate.
+    const uint32_t decay_period_ms = 33;
     const bool     vuPeakEnabled = config.store.vuPeak;
 
     static uint16_t peakL = 0;
     static uint16_t peakR = 0;
     static uint32_t peakL_time = 0;
     static uint32_t peakR_time = 0;
-    const uint8_t   peak_decay_step = 1;
+    static uint32_t decayAcc = 0;
+    static uint32_t peakAcc = 0;
     const uint16_t  peak_hold_ms = 200;
 
     uint32_t now = millis();
     if (last_draw_time + refresh_time > now) return;
+    uint32_t elapsed = min<uint32_t>(now - last_draw_time, 200);
     last_draw_time = now;
+    decayAcc += vu_decay_step * elapsed;
+    const uint16_t decayNow = decayAcc / decay_period_ms;
+    decayAcc %= decay_period_ms;
+    peakAcc += elapsed;
+    const uint16_t peak_decay_step = peakAcc / decay_period_ms;
+    peakAcc %= decay_period_ms;
 
     uint16_t vulevel = player.getVUlevel();
     bool played = player.isRunning();
@@ -211,14 +221,14 @@ void VuWidget::_draw() {
         if (vuLpx > measLpx) {
             measLpx = vuLpx;
         } else {
-            measLpx = (measLpx > vu_decay_step) ? (measLpx - vu_decay_step) : 0;
+            measLpx = (measLpx > decayNow) ? (measLpx - decayNow) : 0;
         }
 
         // JOBB csatorna
         if (vuRpx > measRpx) {
             measRpx = vuRpx;
         } else {
-            measRpx = (measRpx > vu_decay_step) ? (measRpx - vu_decay_step) : 0;
+            measRpx = (measRpx > decayNow) ? (measRpx - decayNow) : 0;
         }
 
         if (vuPeakEnabled) {
@@ -240,8 +250,8 @@ void VuWidget::_draw() {
         }
     } else {
         // Nem fut a lejatszas: csak szepen lecseng a kijelzes.
-        measLpx = (measLpx > vu_decay_step) ? (measLpx - vu_decay_step) : 0;
-        measRpx = (measRpx > vu_decay_step) ? (measRpx - vu_decay_step) : 0;
+        measLpx = (measLpx > decayNow) ? (measLpx - decayNow) : 0;
+        measRpx = (measRpx > decayNow) ? (measRpx - decayNow) : 0;
         if (peakL > 0) peakL = (peakL > peak_decay_step) ? (peakL - peak_decay_step) : 0;
         if (peakR > 0) peakR = (peakR > peak_decay_step) ? (peakR - peak_decay_step) : 0;
     }

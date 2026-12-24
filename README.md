@@ -132,6 +132,8 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a>  
 
+## v0.3.11
+- Display görgetések javítása és optimalizálása.
 ## v0.3.10
 - Bluetooth modul támogatás az alábbi verziókra:   
   - FSC-BT1058,V2.1.0,20260603   

@@ -52,6 +52,10 @@ Display display;
 #    define DSP_LVGL_TASK_DELAY pdMS_TO_TICKS(10) // shorter cycle while an LVGL screen is active, so scrolling and input stay responsive
 #endif
 
+#ifndef DSP_VU_TASK_DELAY
+#    define DSP_VU_TASK_DELAY pdMS_TO_TICKS(8) // shorter cycle while the VU meter is drawn, so it follows the music
+#endif
+
 #define DSP_QUEUE_TICKS 0
 
 #ifndef DSQ_SEND_DELAY
@@ -104,7 +108,9 @@ static void loopDspTask(void* pvParameters) {
 #    endif
 #endif
 #if LVGL_UI_AVAILABLE && !defined(DUMMYDISPLAY)
-        vTaskDelay(lvgl_ui::active() ? DSP_LVGL_TASK_DELAY : DSP_TASK_DELAY);
+        vTaskDelay(lvgl_ui::active() ? DSP_LVGL_TASK_DELAY : display.vuVisible() ? DSP_VU_TASK_DELAY : DSP_TASK_DELAY);
+#elif !defined(DUMMYDISPLAY)
+        vTaskDelay(display.vuVisible() ? DSP_VU_TASK_DELAY : DSP_TASK_DELAY);
 #else
         vTaskDelay(DSP_TASK_DELAY);
 #endif
@@ -556,6 +562,10 @@ void Display::_swichMode(displayMode_e newmode) {
 
 void Display::resetQueue() {
     if (displayQueue != NULL) { xQueueReset(displayQueue); }
+}
+
+bool Display::vuVisible() {
+    return _mode == PLAYER && _vuwidget && !_vuwidget->locked();
 }
 
 void Display::_drawPlaylist() {

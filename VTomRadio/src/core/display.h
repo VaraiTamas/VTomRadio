@@ -40,6 +40,7 @@ class Display {
     void          loop();
     void          _start();
     bool          ready() { return _bootStep == 2; }
+    bool          vuVisible();
     void          resetQueue();
     void          purgeQueuedRequestType(displayRequestType_e type);
     void          putRequest(displayRequestType_e type, int payload = 0);

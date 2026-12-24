@@ -1,8 +1,9 @@
 # PCB verzió 2026.11.07 és 2026.12.01 és 2026.12.10
 - A 2026.12.10 verzióból kikerült az LCD kijelző Power Select kapcsolója. Azokon a lapokon ahol ez még meg van, ne használd a 3.3V -os lehetőséget mert akkor nem kapcsol be a MOSFET és nem kapja meg az alaplap a tápellátást !!!   
 Az LCD kijelző a továbbiakban mindig a +5V-ot kap, de ehhez a jumpert össze kell zárni. Ha azt tepasztalod főképpen ILI kijelzőkön, hogy szétesik a kép vagy a szín, akkor ezen a jumperen keresztül tudsz 2 darab diódát (például 1N4007) sorba kötni a tápellátásba és így az LCD tápja 1.2 Voltot esik, az LCD 3.8 Voltot kap és jobban tűri a 80MHz-es jeleket.
-- A 2026.12.01 verzió kiegészült a D1 dióda és az R12 ellenállással, ami az SD kártyaolvasó stabilitását javítja abban az esetben, ha közös MISO vezetéket használ a kijelző SPI touch paneljével. Az alkatészek beforrasztása minden esetben ajánlott. A D1 dióda elhagyása az SD csatlakozó SPI_MISO jelének szakadását jelenti!
-- Mindkét verzióban most jelent meg a Bluetooth modul csatlakozási lehetősége. A bluetooth modul típusa: FSC-BT1058. A program a modul használatát a megfelelő szoftverbeállításokkal támogatja.
+- A 2026.12.01 verzió kiegészült a D1 dióda (BAT54) és az R12 (10K) ellenállással, ami az SD kártyaolvasó stabilitását javítja abban az esetben, ha közös MISO vezetéket használ a kijelző SPI touch paneljével. Az alkatészek beforrasztása minden esetben ajánlott. A D1 dióda elhagyása az SD csatlakozó SPI_MISO jelének szakadását jelenti! Vigyázz a beszerzésnél a megfelelő típus kiválasztására, mert a BAT54 és a BAT54A ellentétes polaritásúak.
+- Megjelent a Bluetooth modul csatlakozási lehetősége. A bluetooth modul típusa: FSC-BT1058. A program a modul használatát a megfelelő szoftverbeállításokkal támogatja, lásd a myoptions.h fájlban.  
+<img src="../../images/FSC-BT1058.png" alt="FSC-BT1058.png" height="400"><br><br> 
 - Tesztelés céllal kiépítésre került az ESP32N16R8 USB csatlakozója.
 - Az USB csatlakozó D+ GPIO 19, D- GPIO 20 közösen használja a rotary ENCODER_2_S2 GPIO 20 és ENCODER_2_S1 GPIO 19 jeleit! Ha az USB csatlakozó nincs használatban, ez nem okoz problémát. Az ENCODER_2 használata esetén a platformIO.ini fájlban le kell tíltani az USB használatát.  
 ```cpp
@@ -193,7 +194,8 @@ Az infravörös led tápjára párhuzamosan kell kötni egy 10μF elektrolit és
 
 
 ![PCB front](pcb_top.png)<br><br>
-![PCB back](pcb_bottom.png)<br><br>
+![PCB back](pcb_bottom.png)<br><br> 
+![PCB assembly drawing](pcb_assembly_drawing.png)<br><br>
 
 ## Alkatrészek:
 | Alkatrész neve    | Érték | Típus    | Megjegyzés |
@@ -396,3 +398,6 @@ When music is not playing (stopped or volume is 0), the pin is set to LOW. This 
 <a href="https://buymeacoffee.com/vtom">
     <img src="../../images/buymeacoffee.png" width="200">
 </a>
+
+### Ez a PCB verzió legyártható a [jlcpcb.com](https://jlcpcb.com/?from=AMOSWLDYVIS) oldalon a [yoradio_gerber.zip](../../PCB/PCB_2026_11_07-12_10/PCB_2026.12.10_gerber.zip)   fájl feltöltésével. 
+### A legfrissebb verzióhoz a megfelelő gerber fájlokat a [PCB_2026_11_07-12_10](../../PCB/PCB_2026_11_07-12_10/PCB_2026.11.07-12.10_gerber.zip) könyvtárban találod.

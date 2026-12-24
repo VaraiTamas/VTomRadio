@@ -133,8 +133,8 @@ void ScrollWidget::setText(const char* txt, const char* format) {
     setText(buf);
 }
 
-void ScrollWidget::loop() {
-    if (_locked || !_active || !_doscroll) return;
+bool ScrollWidget::step() {
+    if (_locked || !_active || !_doscroll) return false;
 
     uint32_t now = millis();
     uint32_t waitTime = (_scrollState == SCROLL_WAIT_START) ? _startscrolldelay : _scrolltime;
@@ -143,7 +143,9 @@ void ScrollWidget::loop() {
         _draw();
         // Itt frissítjük az időbélyeget, miután a rajzolás megtörtént
         _scrolldelay = now;
+        return true;
     }
+    return false;
 }
 
 void ScrollWidget::setColors(uint16_t fg, uint16_t bg) {

@@ -61,7 +61,23 @@ Page::~Page() {
 }
 
 void Page::loop() {
-  if(_active) for (const auto& w : _widgets) w->loop();
+  if(!_active) return;
+  // Light widgets (e.g. the VU meter) run on every pass. A full-width scroller needs ~10 ms of SPI time,
+  // so only one of them may draw per pass; the starting widget rotates so none of them starves.
+  static uint8_t turn = 0;
+  Widget* heavy[8];
+  size_t  count = 0;
+  for (const auto& w : _widgets) {
+    if (w->isHeavy() && count < 8) heavy[count++] = w;
+    else w->loop();
+  }
+  for (size_t i = 0; i < count; i++) {
+    size_t index = (turn + i) % count;
+    if (heavy[index]->step()) {
+      turn = index + 1;
+      break;
+    }
+  }
 }
 
 Widget& Page::addWidget(Widget* widget) {

@@ -12,6 +12,10 @@ class Widget {
     Widget() { _active = false; }
     virtual ~Widget() {}
     virtual void loop() {}
+    // Heavy widgets push large areas over SPI; Page::loop() lets only one of them draw per pass.
+    virtual bool isHeavy() const { return false; }
+    // Runs loop() and returns true if it pushed pixels. Only meaningful for heavy widgets.
+    virtual bool step() { loop(); return false; }
     virtual void init(WidgetConfig conf, uint16_t fgcolor, uint16_t bgcolor) {
         _config = conf;
         _fgcolor = fgcolor;
