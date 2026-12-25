@@ -96,6 +96,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"heldere lucht", "overwegend helder", "half bewolkt", "bewolkt", "mist", "motregen", "ijzelachtige motregen", "lichte regen", "regen", "zware regen", "ijzel", "lichte sneeuw", "sneeuw", "zware sneeuw", "sneeuwkorrels", "regenbuien", "sneeuwbuien", "onweer", "onweer met hagel"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Zenders";
+const char const_Playlist[] PROGMEM = "Afspeellijst";
 const char const_InputSelect[] PROGMEM = "Bron selecteren";
 const char const_InputWeb[] PROGMEM = "Webradio";
 const char const_InputSd[] PROGMEM = "SD-kaart";

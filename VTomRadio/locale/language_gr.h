@@ -95,6 +95,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"καθαρός ουρανός", "κυρίως αίθριος", "μερικώς νεφελώδης", "συννεφιά", "ομίχλη", "ψιχάλα", "παγωμένη ψιχάλα", "ασθενής βροχή", "βροχή", "ισχυρή βροχή", "παγωμένη βροχή", "ασθενής χιονόπτωση", "χιονόπτωση", "έντονη χιονόπτωση", "κόκκοι χιονιού", "μπόρες", "χιονοπτώσεις", "καταιγίδα", "καταιγίδα με χαλάζι"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Σταθμοί";
+const char const_Playlist[] PROGMEM = "Λίστα αναπαραγωγής";
 const char const_InputSelect[] PROGMEM = "Επιλογή πηγής";
 const char const_InputWeb[] PROGMEM = "WEB ραδιόφωνο";
 const char const_InputSd[] PROGMEM = "Κάρτα SD";

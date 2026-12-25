@@ -93,6 +93,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"klarer Himmel", "überwiegend klar", "teilweise bewölkt", "bedeckt", "Nebel", "Nieselregen", "gefrierender Nieselregen", "leichter Regen", "Regen", "starker Regen", "gefrierender Regen", "leichter Schneefall", "Schneefall", "starker Schneefall", "Schneekörner", "Regenschauer", "Schneeschauer", "Gewitter", "Gewitter mit Hagel"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Sender";
+const char const_Playlist[] PROGMEM = "Wiedergabeliste";
 const char const_InputSelect[] PROGMEM = "Quellenauswahl";
 const char const_InputWeb[] PROGMEM = "WEB-Radio";
 const char const_InputSd[] PROGMEM = "SD-Karte";

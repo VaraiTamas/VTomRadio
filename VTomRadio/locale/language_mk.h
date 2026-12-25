@@ -94,6 +94,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"ведро", "претежно ведро", "делумно облачно", "облачно", "магла", "ромолење", "ледено ромолење", "слаб дожд", "дожд", "силен дожд", "ледан дожд", "слаб снег", "снег", "силен снег", "снежни зрнца", "пороен дожд", "снежни врнежи", "грмотевица", "грмотевица со град"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Станици";
+const char const_Playlist[] PROGMEM = "Плејлиста";
 const char const_InputSelect[] PROGMEM = "Избор на влез";
 const char const_InputWeb[] PROGMEM = "WEB радио";
 const char const_InputSd[] PROGMEM = "SD картичка";

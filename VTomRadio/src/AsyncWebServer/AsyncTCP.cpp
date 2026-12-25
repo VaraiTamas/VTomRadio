@@ -30,6 +30,7 @@ extern "C"{
 #include "lwip/err.h"
 }
 #include "esp_task_wdt.h"
+#include "rom/ets_sys.h"
 
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 1, 0)
 #define TCP_MUTEX_LOCK()                                \
@@ -118,11 +119,20 @@ static inline bool _init_async_event_queue(){
 }
 
 static inline bool _send_async_event(lwip_event_packet_t ** e){
-    return _async_queue && xQueueSend(_async_queue, e, SEND_ASYNC_EVENT_DELAY) == pdPASS;
+    const bool sent = _async_queue && xQueueSend(_async_queue, e, SEND_ASYNC_EVENT_DELAY) == pdPASS;
+    if(!sent){
+        ets_printf("[ATCP] event queue full, event dropped\n");
+    }
+    return sent;
 }
 
+// Bounded wait: this is also called from tasks that async_tcp may be waiting on (lwIP thread, websocket senders).
 static inline bool _prepend_async_event(lwip_event_packet_t ** e){
-    return _async_queue && xQueueSendToFront(_async_queue, e, portMAX_DELAY) == pdPASS;
+    const bool sent = _async_queue && xQueueSendToFront(_async_queue, e, SEND_ASYNC_EVENT_DELAY) == pdPASS;
+    if(!sent){
+        ets_printf("[ATCP] event queue full, priority event dropped\n");
+    }
+    return sent;
 }
 
 static inline bool _get_async_event(lwip_event_packet_t ** e){
@@ -248,6 +258,11 @@ static bool _start_async_task(){
  * */
 
 static int8_t _tcp_clear_events(void * arg) {
+    // async_tcp is the only consumer: queueing a request to itself on a full queue would block forever.
+    if (xTaskGetCurrentTaskHandle() == _async_service_task_handle) {
+        _remove_events_with_arg(arg);
+        return ERR_OK;
+    }
     lwip_event_packet_t * e = (lwip_event_packet_t *)malloc(sizeof(lwip_event_packet_t));
     e->event = LWIP_TCP_CLEAR;
     e->arg = arg;

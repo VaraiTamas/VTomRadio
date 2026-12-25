@@ -225,6 +225,7 @@ bool show(uint16_t selected) {
     resetCache();
     for (auto& row : shownRows) row.valid = false;
     shownMarkerY = -1;
+    frame.setTitle(config.getMode() == PM_SDCARD || config.isDlnaMode() ? LANG::const_Playlist : LANG::const_Stations);
     frame.refreshTheme();
     lv_obj_set_style_bg_color(track, lvgl_ui::color(config.theme.playlist[2]), 0);
     lv_obj_set_style_bg_color(marker, lvgl_ui::color(config.theme.plcurrentfill), 0);

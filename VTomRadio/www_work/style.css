@@ -110,7 +110,7 @@ h2.pagetitle {
 }
 
 #logo svg {
-  width: 130px;
+  width: 102px;
   height: 86px;
 }
 
@@ -122,19 +122,6 @@ h2.pagetitle {
 #logo.ls svg {
   width: 100px;
   height: auto;
-}
-
-path#yo {
-  fill: var(--logo);
-  fill: url(#logo-gradient) #fff;
-  stroke: var(--logo);
-}
-
-path#radio {
-  fill: var(--logo-red);
-  stroke: var(--logo-red);
-  stroke-width: 0.3px;
-  filter: drop-shadow(1px 1px 0.8px rgba(0, 0, 0, .5));
 }
 
 /* ---eof logo--- */

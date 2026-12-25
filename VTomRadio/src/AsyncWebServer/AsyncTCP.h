@@ -47,12 +47,12 @@ extern "C" {
   #define XTASK_PRIOTITY  3 //3 "task_prioritas"
 #endif
 #ifndef ATCP_TASK_DELAY
-  #define ATCP_TASK_DELAY  2
+  #define ATCP_TASK_DELAY  1
 #endif
 
 #ifndef XQUEUE_SIZE
-  //#define XQUEUE_SIZE     128  // (32)
-  #define XQUEUE_SIZE     32
+  // A page load opens several connections at once; a small queue fills up and stalls the lwIP thread.
+  #define XQUEUE_SIZE     256
 #endif
 #ifndef SEND_ASYNC_EVENT_DELAY
   //#define SEND_ASYNC_EVENT_DELAY  portMAX_DELAY

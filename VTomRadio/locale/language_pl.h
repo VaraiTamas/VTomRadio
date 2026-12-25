@@ -108,6 +108,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"bezchmurnie", "głównie bezchmurnie", "częściowe zachmurzenie", "pochmurno", "mgła", "mżawka", "marznąca mżawka", "słaby deszcz", "deszcz", "silny deszcz", "marznący deszcz", "słabe opady śniegu", "opady śniegu", "silne opady śniegu", "ziarna śniegu", "przelotny deszcz", "przelotny śnieg", "burza", "burza z gradem"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Stacje";
+const char const_Playlist[] PROGMEM = "Playlista";
 const char const_InputSelect[] PROGMEM = "Wybór źródła";
 const char const_InputWeb[] PROGMEM = "Radio internetowe";
 const char const_InputSd[] PROGMEM = "Karta SD";

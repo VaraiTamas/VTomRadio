@@ -93,6 +93,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"clear sky", "mainly clear", "partly cloudy", "overcast", "fog", "drizzle", "freezing drizzle", "light rain", "rain", "heavy rain", "freezing rain", "light snow", "snow", "heavy snow", "snow grains", "rain showers", "snow showers", "thunderstorm", "thunderstorm with hail"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Stations";
+const char const_Playlist[] PROGMEM = "Playlist";
 const char const_InputSelect[] PROGMEM = "Input select";
 const char const_InputWeb[] PROGMEM = "WEB radio";
 const char const_InputSd[] PROGMEM = "SD card";

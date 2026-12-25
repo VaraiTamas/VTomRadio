@@ -95,6 +95,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"tiszta égbolt", "túlnyomóan derült", "részben felhős", "borult", "köd", "szitálás", "ónos szitálás", "enyhe eső", "eső", "heves eső", "ónos eső", "enyhe havazás", "havazás", "erős havazás", "hószemcsék", "záporok", "hózáporok", "zivatar", "zivatar jégesővel"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Állomások";
+const char const_Playlist[] PROGMEM = "Lejátszási lista";
 const char const_InputSelect[] PROGMEM = "Forrásválasztás";
 const char const_InputWeb[] PROGMEM = "WEB rádió";
 const char const_InputSd[] PROGMEM = "SD kártya";

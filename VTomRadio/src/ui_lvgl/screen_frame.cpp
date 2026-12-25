@@ -58,6 +58,10 @@ bool ScreenFrame::create(const char* title, bool withCounter, const char* footer
     return true;
 }
 
+void ScreenFrame::setTitle(const char* title) {
+    if (title_ && strcmp(lv_label_get_text(title_), title) != 0) lv_label_set_text(title_, title);
+}
+
 void ScreenFrame::clear() {
     if (view_) lv_obj_delete(view_);
     view_ = title_ = counter_ = line_ = footer_ = nullptr;

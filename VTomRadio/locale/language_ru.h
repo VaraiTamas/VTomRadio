@@ -95,6 +95,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"ясно", "преимущественно ясно", "переменная облачность", "пасмурно", "туман", "морось", "ледяная морось", "небольшой дождь", "дождь", "сильный дождь", "ледяной дождь", "небольшой снег", "снег", "сильный снег", "снежная крупа", "ливни", "снегопады", "гроза", "гроза с градом"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Станции";
+const char const_Playlist[] PROGMEM = "Плейлист";
 const char const_InputSelect[] PROGMEM = "Выбор источника";
 const char const_InputWeb[] PROGMEM = "Интернет-радио";
 const char const_InputSd[] PROGMEM = "Карта SD";

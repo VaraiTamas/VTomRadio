@@ -94,6 +94,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"ясно", "переважно ясно", "мінлива хмарність", "хмарно", "туман", "мряка", "крижана мряка", "невеликий дощ", "дощ", "сильний дощ", "крижаний дощ", "невеликий сніг", "сніг", "сильний сніг", "снігова крупа", "зливи", "снігопади", "гроза", "гроза з градом"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Станції";
+const char const_Playlist[] PROGMEM = "Плейлист";
 const char const_InputSelect[] PROGMEM = "Вибір джерела";
 const char const_InputWeb[] PROGMEM = "Інтернет-радіо";
 const char const_InputSd[] PROGMEM = "Картка SD";

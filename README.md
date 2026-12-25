@@ -132,6 +132,11 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
     <img src="images/buymeacoffee.png" width="200">
 </a>  
 
+## v0.3.12
+- LOGO font típusa beállítása a Bubblegum Sans-ra.
+- A WEB UI betöltési folyamat optimalizálása.
+- Képernyő felirat javítása a lejátszási listában.
+
 ## v0.3.11
 - Display görgetések javítása és optimalizálása.
 ## v0.3.10

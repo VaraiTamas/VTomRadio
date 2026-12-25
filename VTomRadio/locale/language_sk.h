@@ -95,6 +95,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"jasno", "prevažne jasno", "polooblačno", "zamračené", "hmla", "mrholenie", "mrznúce mrholenie", "slabý dážď", "dážď", "silný dážď", "mrznúci dážď", "slabé sneženie", "sneženie", "silné sneženie", "snehové zrná", "dažďové prehánky", "snehové prehánky", "búrka", "búrka s krupobitím"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Stanice";
+const char const_Playlist[] PROGMEM = "Zoznam skladieb";
 const char const_InputSelect[] PROGMEM = "Výber zdroja";
 const char const_InputWeb[] PROGMEM = "WEB rádio";
 const char const_InputSd[] PROGMEM = "SD karta";

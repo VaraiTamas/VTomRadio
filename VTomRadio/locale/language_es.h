@@ -94,6 +94,7 @@ const char weatherUnits[] PROGMEM = "metric"; /* standard, metric, imperial */
 const char *const weatherDesc[] PROGMEM = {"cielo despejado", "mayormente despejado", "parcialmente nublado", "nublado", "niebla", "llovizna", "llovizna helada", "lluvia ligera", "lluvia", "lluvia fuerte", "lluvia helada", "nevada ligera", "nevada", "nevada fuerte", "granos de nieve", "chubascos", "chubascos de nieve", "tormenta", "tormenta con granizo"}; /* WMO weather codes, see open_meteo::descIndex */
 
 const char const_Stations[] PROGMEM = "Emisoras";
+const char const_Playlist[] PROGMEM = "Lista de reproducción";
 const char const_InputSelect[] PROGMEM = "Seleccionar fuente";
 const char const_InputWeb[] PROGMEM = "Radio web";
 const char const_InputSd[] PROGMEM = "Tarjeta SD";

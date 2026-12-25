@@ -9,6 +9,7 @@ int listRowHeight(int visibleRows);
 class ScreenFrame {
 public:
     bool create(const char* title, bool withCounter, const char* footerAction = nullptr, bool withBackHint = false);
+    void setTitle(const char* title);
     void clear();
     void refreshTheme();
     lv_obj_t* view() const { return view_; }
