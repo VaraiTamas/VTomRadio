@@ -24,28 +24,20 @@ Best FM	https://icast.connectmedia.hu/5101/live.mp3	0
 MegaDance Rádió	https://gamershouse.hu:8080/livemega.mp3	0	
 Slowly Radio - Slow Love (Francia)	http://streaming.radionomy.com/SlowlyRadio	0	
 Dr Gnu - Unplugged (G)	https://regiocast.streamabc.net/regc-radiobobchillout8068831-mp3-192-5567718	0	
-Radio BluesFlac	http://streams.radiomast.io/radioblues-flac	0	jazz
-Radio Paradise Rock Mix FLAC	https://stream.radioparadise.com/rock-flac	0	california
-Radio Paradise Mellow Mix FLAC	https://stream.radioparadise.com/mellow-flac	0	california
 Youventus Rádió	https://s2.audiostream.hu/roxy_192k	0	
 Youventus Rádió1	https://www.youventusradio.hu/stream_192k	0	
-Youventus Rádió FLAC	http://s2.audiostream.hu:8090/juventus_FLAC	0	
 181.fm Classic Hits	https://listen.181fm.com/181-greatoldies_128k.mp3	0	
 181.fm Good Time Oldies	https://listen.181fm.com/181-goodtime_128k.mp3	0	
 181.fm Highway	https://listen.181fm.com/181-highway_128k.mp3	0	
 Amsterdam Funk Channel	https://stream.afc.fm/index.html	0	
 Bithang Yoo Rádió	https://s03.diazol.hu:35162/stream	0	
 Blues Wave	https://blueswave.radio:8000/blueswave	0	
-BDPST ROCK (Hi-Fi)	http://s2.audiostream.hu:8091/bdpstrock_FLAC	0	
 Budapest Rock	https://bdpstrock.hu/live.mp3	0	
 Rock FM	https://icast.connectmedia.hu/5301/live.mp3	0	
 Cool FM	https://mediagw.e-tiger.net:443/stream/cfmhq	0	
-Danubius (Hi-Fi)	http://stream.danubiusradio.hu:8091/danubius_HiFi	0	
 Danubius Rádió	https://stream.danubiusradio.hu:443/danubius_192k	0	
-Youventus (Hi-Fi)	http://s2.audiostream.hu:8090/juventus_FLAC	0	
 Juventus Rádió	https://s2.audiostream.hu/juventus_192k	0	
 Deja Vu Rádió	https://carina.streamerr.co/stream/dejavuradio/dejavuradio	0	
-Dance Wave (ogg)	http://dancewave.online/retrodance.ogg	0	
 Dance Wave (mp3)	http://dancewave.online/retrodance.mp3	0	
 DJ Now!	https://s01.diazol.hu:10072/djnow	0	
 Fleetwood Mac Exclusively	https://streaming.exclusive.radio/er/fleetwoodmac/icecast.audio	0	
@@ -62,13 +54,13 @@ Poptarisznya	http://adas.poptarisznya.hu:8200/live.mp3/	0
 Poptarisznya Oldies	http://adas.poptarisznya.hu:8200/oldies.mp3	0	
 Radio Comedy	https://a7.asurahosting.com:8430/radio.mp3	0	
 Radio Paradise (VOR)	http://stream-dc1.radioparadise.com/rp_192m.ogg	0	
-Radio Paradise: Rock Mix (flac)	http://stream.radioparadise.com/rock-flacm	0	
 REGGAE CHILL CAFE	https://maggie.torontocast.com:2020/stream/reggaechillcafe	0	
 Reggae141.com	http://das-edge27-sa23-lax02.cdnstream.com:80/1301_128	0	
 Soma FM Reggae	https://ice2.somafm.com/reggae-128-mp3	0	
 Roxy Rádió	https://s2.audiostream.hu/roxy_192k	0	
 SuperDj Rádió	https://s03.diazol.hu:35152/stream	0	
 Zebradio	https://stream.zebradio.hu:8443/zebradio	0	
+Dance Wave (ogg)	http://dancewave.online/retrodance.ogg	0	
 Radio BOB! (AC DC)	https://streams.radiobob.de/bob-acdc/aac-64/onlineradiobox/	0	
 Queen	https://stream.pcradio.ru/Queen-hi	0	
 Dire Straits	https://stream.pcradio.ru/dire_straits-hi	0	
@@ -77,3 +69,11 @@ Depeche Mode	http://nl4.mystreaming.net/er/depechemode/icecast.audio	0
 Kossuth Rádió	https://icast.connectmedia.hu/4736/mr1.mp3	0	
 Petőfi Rádió	https://mr-stream.connectmedia.hu/4738/mr2.mp3	0	
 Dankó Rádió	https://icast.connectmedia.hu/4748/mr7.mp3	0	
+BDPST ROCK (Hi-Fi)	http://s2.audiostream.hu:8091/bdpstrock_FLAC	0	
+Radio BluesFlac	http://streams.radiomast.io/radioblues-flac	0	jazz
+Radio Paradise: Rock Mix (flac)	http://stream.radioparadise.com/rock-flacm	0	
+Radio Paradise Rock Mix FLAC	https://stream.radioparadise.com/rock-flac	0	california
+Radio Paradise Mellow Mix FLAC	https://stream.radioparadise.com/mellow-flac	0	california
+Danubius (Hi-Fi)	http://stream.danubiusradio.hu:8091/danubius_HiFi	0	
+Youventus (Hi-Fi)	http://s2.audiostream.hu:8090/juventus_FLAC	0	
+Radio X FLAC	https://mp3.radiox.ch/standard.ogg	0	
