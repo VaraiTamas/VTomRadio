@@ -68,7 +68,8 @@ pio run --target uploadfs
 - Amennyiben mindig a hangerő jelenik meg ellenőrízd a következőket:
    - Az LCD kijelzőn nem szabad bekötni a MISO_13 vezetéket, mert arra nincs szökség!
    - Ha nem használsz touch funkciót, akkor ne definiáld a myoptions.h fájlban, kommenteld ki // jellel!  
-
+- Ha az IR (infrared) beállítása nem működik, [ olvasd el ezt!](PCB/IR/ir_power_filter.md)
+- Ha nagy bitrátájú sztrimek lejátszásakor szakadozást tapasztalsz akkor [olvasd el ezt!](Lib_tools/LIB_TOOLS.md)
 
 ## Nyelvek, teruleti beallitasok:
 
@@ -137,6 +138,8 @@ Bővebben a hangerőgörbe működéséről a következő oldalon olvashatsz: [H
 - A WEB UI betöltési folyamat optimalizálása.
 - Képernyő felirat javítása a lejátszási listában.
 
+## v0.3.13
+- FLAC dekódolás optimalizálása.
 ## v0.3.11
 - Display görgetések javítása és optimalizálása.
 ## v0.3.10

@@ -675,9 +675,22 @@ class Audio {
         uint32_t maxHookUs = 0;    // playChunk: audio_process_i2s()
         uint32_t maxI2sUs = 0;     // playChunk: i2s_channel_write()
         uint32_t minFill = UINT32_MAX; // lowest input buffer fill level
+        uint32_t maxFill = 0;          // highest input buffer fill level
         uint32_t starvedIters = 0;     // iterations without enough input data for one frame
         uint32_t blocks = 0;
         uint32_t windowStartMs = 0;
+        uint32_t decodeSumUs = 0;      // decoder time in the window (CPU load of the audio core)
+        uint32_t procSumUs = 0;        // playChunk volume, VU, equalizer and audio_process_i2s() time in the window
+        uint32_t framesOut = 0;        // stereo frames written to I2S in the window
+        uint32_t underruns = 0;        // write gaps longer than the DMA buffer
+        // written by the loop task (stream reader), read by the audio task
+        std::atomic<uint32_t> netBytes{0};     // bytes written into the input buffer, running total
+        uint32_t              netBytesPrev = 0; // netBytes at the start of the window
+        std::atomic<uint32_t> maxLoopGapUs{0};  // longest time between two processWebStream() calls
+        std::atomic<uint32_t> maxReadUs{0};     // longest audioFileRead() call (TLS decrypt and socket read)
+        std::atomic<uint32_t> maxNetGapUs{0};   // longest time without new stream data
+        int64_t               lastLoopUs = 0;
+        int64_t               lastNetUs = 0;
     } m_diag;
     static void diagMax(uint32_t& maxUs, int64_t startUs) {
         const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - startUs);

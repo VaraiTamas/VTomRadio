@@ -3639,9 +3639,11 @@ void IRAM_ATTR Audio::playChunk() {
     }
 
     diagMax(m_diag.maxProcUs, phaseStartUs);
+    m_diag.procSumUs += static_cast<uint32_t>(esp_timer_get_time() - phaseStartUs);
     phaseStartUs = esp_timer_get_time();
     audio_process_i2s(m_plCh.sourceBuff, m_validSamples, &continueI2S);
     diagMax(m_diag.maxHookUs, phaseStartUs);
+    m_diag.procSumUs += static_cast<uint32_t>(esp_timer_get_time() - phaseStartUs);
     //------------------------------------------------------------------------------------------------------
     if (!continueI2S) {
         m_validSamples = 0;
@@ -3660,6 +3662,7 @@ i2swrite:
     if (m_plCh.err == ESP_ERR_INVALID_STATE) AUDIO_LOG_ERROR("I2S is not ready to write");
 
     m_validSamples -= m_plCh.i2s_bytesConsumed / BYTES_PER_STEREOFRAME;
+    m_diag.framesOut += m_plCh.i2s_bytesConsumed / BYTES_PER_STEREOFRAME;
     if (m_plCh.i2s_bytesConsumed) diagWrite();
     if (m_validSamples < 0) {
         AUDIO_LOG_ERROR("valid samples counter is negative: {}", m_validSamples);
@@ -4509,6 +4512,12 @@ void Audio::processLocalFile() {
 void Audio::processWebStream() {
     if (m_dataMode != AUDIO_DATA) return; // guard
     uint16_t readedBytes = 0;
+    {
+        const int64_t now = esp_timer_get_time();
+        const int64_t gap = now - m_diag.lastLoopUs;
+        if (m_diag.lastLoopUs && gap < 2000000 && gap > m_diag.maxLoopGapUs.load()) m_diag.maxLoopGapUs.store(static_cast<uint32_t>(gap));
+        m_diag.lastLoopUs = now;
+    }
 
     m_pwst.availableBytes = 0; // available from stream
     m_pwst.f_clientIsConnected = m_client->connected();
@@ -4519,6 +4528,7 @@ void Audio::processWebStream() {
         m_f_firstCall = false;
         m_f_stream = false;
         m_pwst.chunkSize = 0;
+        m_pwst.startFill = 0;
         m_metacount = m_metaint;
         m_f_allDataReceived = false;
         readMetadata(0, &readedBytes, true);
@@ -4568,9 +4578,17 @@ void Audio::processWebStream() {
     // buffer fill routine - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     if (m_pwst.availableBytes) {
         m_pwst.writeSpace = min(m_pwst.writeSpace, (uint32_t)InBuff.writeSpace());
+        const int64_t readStartUs = esp_timer_get_time();
         int32_t bytesAddedToBuffer = audioFileRead(InBuff.getWritePtr(), min(m_pwst.writeSpace, (uint32_t)UINT16_MAX));
+        const int64_t readEndUs = esp_timer_get_time();
+        const uint32_t readUs = static_cast<uint32_t>(readEndUs - readStartUs);
+        if (readUs > m_diag.maxReadUs.load()) m_diag.maxReadUs.store(readUs);
 
         if (bytesAddedToBuffer > 0) {
+            m_diag.netBytes.fetch_add(static_cast<uint32_t>(bytesAddedToBuffer));
+            const int64_t netGap = readEndUs - m_diag.lastNetUs;
+            if (m_diag.lastNetUs && netGap < 2000000 && netGap > m_diag.maxNetGapUs.load()) m_diag.maxNetGapUs.store(static_cast<uint32_t>(netGap));
+            m_diag.lastNetUs = readEndUs;
             m_pwst.writeSpace -= bytesAddedToBuffer;
             if (m_metaint) m_metacount -= bytesAddedToBuffer;
             if (m_f_chunked) m_pwst.chunkSize -= bytesAddedToBuffer;
@@ -4587,14 +4605,21 @@ void Audio::processWebStream() {
     }
 
     if (!m_decoder && InBuff.bufferFilled() > 127) {
-        if (initializeDecoder())
+        if (initializeDecoder()) {
             m_pwst.maxFrameSize = InBuff.getMaxBlockSize();
-        else
+            if (m_codec == CODEC_FLAC) {
+                // A FLAC frame is decoded only when a whole worst-case frame (maxFrameSize) is buffered. A server that sends in
+                // real time (no burst on connect) would leave no lead above that, so every network gap would stall the output.
+                const uint32_t block = InBuff.getMaxBlockSize();
+                const uint32_t lead = max<uint32_t>(m_nominal_bitrate ? m_nominal_bitrate / 8 : 3 * block, block); // about 1 s of audio
+                m_pwst.startFill = min<uint32_t>(block + lead, InBuff.getBufsize() / 2);
+            }
+        } else
             return;
     }
 
     // start audio decoding - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if (((InBuff.bufferFilled() > m_pwst.maxFrameSize) || (m_f_allDataReceived)) && !m_f_stream) { // waiting for buffer filled
+    if (((InBuff.bufferFilled() > max<uint32_t>(m_pwst.maxFrameSize, m_pwst.startFill)) || (m_f_allDataReceived)) && !m_f_stream) { // waiting for buffer filled
         info(*this, evt_info, "stream ready");
         m_f_stream = true;  // ready to play the audio data
         m_connAttempts = 0; // the connection works: later reconnects (e.g. stream lost) get a fresh budget
@@ -5006,6 +5031,7 @@ void Audio::playAudioData() {
         diagMax(m_diag.maxBufUs, bufStartUs);
         const uint32_t filled = static_cast<uint32_t>(InBuff.bufferFilled());
         if (filled < m_diag.minFill) m_diag.minFill = filled;
+        if (filled > m_diag.maxFill) m_diag.maxFill = filled;
         if (m_pad.bytesToDecode < InBuff.getMaxBlockSize()) m_diag.starvedIters++; // not enough input data for a frame
     }
     m_pad.bytesDecoded = 0;
@@ -6009,7 +6035,11 @@ int Audio::sendBytes(uint8_t* data, size_t len) {
     //-----------------------------------------------------------------
     decodeStartUs = esp_timer_get_time();
     res = m_decoder->decode(data, &m_sbyt.bytesLeft, m_outBuff.get());
-    m_diag.blockUs += static_cast<uint32_t>(esp_timer_get_time() - decodeStartUs);
+    {
+        const uint32_t decodeUs = static_cast<uint32_t>(esp_timer_get_time() - decodeStartUs);
+        m_diag.blockUs += decodeUs;
+        m_diag.decodeSumUs += decodeUs;
+    }
     bytesDecoded = len - m_sbyt.bytesLeft;
     //-----------------------------------------------------------------
 
@@ -8244,16 +8274,29 @@ void Audio::diagWrite() {
     if (m_diag.lastWriteUs) {
         const int64_t gap = now - m_diag.lastWriteUs;
         if (gap < 2000000 && gap > m_diag.maxGapUs) m_diag.maxGapUs = static_cast<uint32_t>(gap); // longer is a pause or a new stream
+        const uint32_t sampleRate = m_output_sr ? static_cast<uint32_t>(m_output_sr) : m_i2s_items.sampleRate; // I2S clock
+        if (sampleRate && gap < 2000000 && gap * sampleRate >= static_cast<int64_t>(m_i2s_chan_cfg.dma_desc_num) * m_i2s_chan_cfg.dma_frame_num * 1000000) m_diag.underruns++;
     }
     m_diag.lastWriteUs = now;
 }
 
 void Audio::diagReport() {
     const uint32_t nowMs = millis();
-    if (nowMs - m_diag.windowStartMs < 10000) return;
+    const uint32_t windowMs = nowMs - m_diag.windowStartMs;
+    if (windowMs < 10000) return;
     m_diag.windowStartMs = nowMs;
 #ifdef AUDIO_TIMING_LOG
     const uint32_t sampleRate = m_i2s_items.sampleRate;
+    const uint32_t netBytes = m_diag.netBytes.load();
+    const uint32_t netWindowBytes = netBytes - m_diag.netBytesPrev;
+    m_diag.netBytesPrev = netBytes;
+    if (sampleRate && m_diag.blocks) {
+        const uint32_t i2sRate = m_output_sr ? static_cast<uint32_t>(m_output_sr) : sampleRate;
+        info(*this, evt_info, "audio flow: in {} kbit/s, out {} of {} ms, decode {}%, proc {}%, buffer {}..{} KB, starved {}, underruns {}, loop gap max {} ms, read max {} ms, net gap max {} ms",
+             static_cast<uint32_t>(static_cast<uint64_t>(netWindowBytes) * 8 / windowMs), static_cast<uint32_t>(static_cast<uint64_t>(m_diag.framesOut) * 1000 / i2sRate), windowMs,
+             m_diag.decodeSumUs / 10 / windowMs, m_diag.procSumUs / 10 / windowMs, m_diag.minFill / 1024, m_diag.maxFill / 1024, m_diag.starvedIters, m_diag.underruns,
+             m_diag.maxLoopGapUs.load() / 1000, m_diag.maxReadUs.load() / 1000, m_diag.maxNetGapUs.load() / 1000);
+    }
     if (sampleRate && m_diag.blocks) {
         const uint32_t dmaMs = m_i2s_chan_cfg.dma_desc_num * m_i2s_chan_cfg.dma_frame_num * 1000UL / sampleRate;
         const uint32_t gapMs = m_diag.maxGapUs / 1000;
@@ -8281,8 +8324,16 @@ void Audio::diagReport() {
     m_diag.maxHookUs = 0;
     m_diag.maxI2sUs = 0;
     m_diag.minFill = UINT32_MAX;
+    m_diag.maxFill = 0;
     m_diag.starvedIters = 0;
     m_diag.blocks = 0;
+    m_diag.decodeSumUs = 0;
+    m_diag.procSumUs = 0;
+    m_diag.framesOut = 0;
+    m_diag.underruns = 0;
+    m_diag.maxLoopGapUs.store(0);
+    m_diag.maxReadUs.store(0);
+    m_diag.maxNetGapUs.store(0);
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 uint32_t Audio::getHighWatermark() {
