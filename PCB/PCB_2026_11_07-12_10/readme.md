@@ -16,9 +16,9 @@ Az LCD kijelző a továbbiakban mindig a +5V-ot kap, de ehhez a jumpert össze k
 ## -- Ismeretető --
 
 - **PCB mérete:** 98 × 100 mm
-- Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_11_07.png](../../PCB/PCB_2026_11_07/pcb_wiring_diagram_2026_11_07.png)  
-- Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_12_01.png](../../PCB/PCB_2026_12_01/pcb_wiring_diagram_2026_12_01.png)  
-- Kapcsolási rajz PDF formátumban letölthető: [pcb_wiring_diagram_2026_12_10.pdf](../../PCB/PCB_2026_12_10/pcb_wiring_diagram_2026_12_10.pdf)  
+- Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_11_07.png](../../PCB/PCB_2026_11_07-12_10/pcb_wiring_diagram_2026_11_07.png)  
+- Kapcsolási rajz PNG formátumban letölthető: [pcb_wiring_diagram_2026_12_01.png](../../PCB/PCB_2026_11_07-12_10/pcb_wiring_diagram_2026_12_01.png)  
+- Kapcsolási rajz PDF formátumban letölthető: [pcb_wiring_diagram_2026_12_10.pdf](../../PCB/PCB_2026_11_07-12_10/pcb_wiring_diagram_2026_12_10.pdf)  
 - **R1-R2** az I2C busz SCL és SCA felhúzóellenállásai. 4.7kΩ (Capacitive touch és RTC modul DS3231 használja.)   
 - **R3** az I2C TOUCH -> INT GPIO 17 felhúzóellenállása. 4.7kΩ
 - **R4** az I2C TOUCH -> RST GPIO 7 felhúzóellenállása. 4.7kΩ   
