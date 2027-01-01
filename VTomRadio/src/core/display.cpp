@@ -477,7 +477,8 @@ void Display::_swichMode(displayMode_e newmode) {
     if (newmode == MENU) {
 #    if LVGL_UI_AVAILABLE
         resetQueue();
-        _pager->setPage(pages[PG_MENU], true);
+        // The menu repaints the whole panel; a black clear first would push the slow 24-bit SPI frame twice.
+        _pager->setPage(pages[PG_MENU], true, false);
         if (!menu_ui::show()) {
             Serial.println("[LVGL] Unable to open menu; returning to player");
             _swichMode(PLAYER);

@@ -28,7 +28,8 @@ class Pager{
     void loop();
     Page& addPage(Page* page, bool setNow = false);
     bool removePage(Page* page);
-    void setPage(Page* page, bool black=false);
+    // clear=false leaves the panel content for a screen that repaints every pixel itself (LVGL).
+    void setPage(Page* page, bool black=false, bool clear=true);
     void redraw();
   private:
     std::list<Page*> _pages;

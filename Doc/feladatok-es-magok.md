@@ -37,8 +37,17 @@ Forrás: [ESP-IDF 5.5.2 rendszerfeladatok](https://docs.espressif.com/projects/e
 
 ## Hogyan olvasd a FLAC-naplót?
 
-Az `audio timing` és `audio wake` sorok alapból ki vannak kapcsolva. Ha szükséged van rájuk, a [myoptions.h](../VTomRadio/myoptions.h) fájlban vedd ki a `//` jelet a `#define AUDIO_TIMING_LOG` elől, majd fordítsd újra és töltsd fel a firmware-t. A kapcsoló nem érinti az I²S-hibákat és a `STOP from` naplót.
+Az `audio flow`, `audio timing` és `audio wake` sorok alapból ki vannak kapcsolva. Ha szükséged van rájuk, a [myoptions.h](../VTomRadio/myoptions.h) fájlban vedd ki a `//` jelet a `#define AUDIO_TIMING_LOG` elől, majd fordítsd újra és töltsd fel a firmware-t. A kapcsoló nem érinti az I²S-hibákat és a `STOP from` naplót.
 
-- **Magas `starved`, rövid `task wake`:** a dekóder fut, de nincs elég olvasható bemenet. A FLAC-útvonal 65 535 bájtos olvasási küszöbe miatt ez már 52–54 KiB-os puffernél is előfordulhat. Az 1-es magon a kijelző és a puffertöltés osztozik, de a számláló önmagában nem különíti el a lassú hálózatot a késve kiszolgált olvasástól.
+Bekapcsolt kapcsolóval az `audio flow` sor lejátszás közben 10 másodpercenként mindig megjelenik (az `audio timing` csak akkor, ha az időzítés a DMA-puffer 60%-a fölé ér):
+
+- `in`: a pufferbe írt adatfolyam kbit/s-ban; `out X of Y ms`: ennyi ms hangot írt ki az I²S az Y ms-os ablakban.
+- `decode`, `proc`: a dekódolás, illetve a hangerő/VU/EQ és a BT-hook által foglalt idő az ablak százalékában. Ez a 0-s magon mért falióra-idő, a magasabb prioritású feladatok elvett ideje is benne van.
+- `buffer A..B KB`: a bemeneti puffer legkisebb és legnagyobb töltöttsége; `starved`, `underruns`: bemenethiány miatt kihagyott dekódolási körök, illetve a DMA-puffernél hosszabb írási szünetek száma. Állomásváltáskor maga a váltás is egy alulcsordulásnak számít.
+- `loop gap`, `read max`, `net gap`: a leghosszabb szünet két `processWebStream()` hívás között, a leghosszabb `audioFileRead()` (TLS-sel együtt), illetve a leghosszabb idő új adat nélkül.
+
+Értelmezés:
+
+- **Magas `starved`, rövid `task wake`:** a dekóder fut, de nincs elég olvasható bemenet. A FLAC-útvonal 65 535 bájtos olvasási küszöbe miatt ez már 52–54 KiB-os puffernél is előfordulhat. Ezért a FLAC-stream a lejátszás előtt e fölé még kb. 1 s adatot pufferel (az `icy-br` alapján, ennek hiányában 192 KiB-ot), mert a valós idejű, kezdeti löket nélkül küldő szervereknél (pl. 2 Mbit/s-os Radio X) különben nincs tartalék. Az 1-es magon a kijelző és a puffertöltés osztozik, de a számláló önmagában nem különíti el a lassú hálózatot a késve kiszolgált olvasástól; ehhez az `audio flow` `in`, `loop gap` és `net gap` értékeit nézd.
 - **`starved 0`, hosszú `task wake`:** volt bemenet; a dekódolás ütemezését és az I²S-írások közti szünetet érdemes nézni. Az `audio wake` a mintavétel helyét és az ott látott feladatot jelzi, nem CPU-kihasználtsági százalékot.
 - **Váratlan STOP:** az alulcsordulás nem azonos a leállítási kéréssel. A `STOP from` sor a leállítást kezdeményező kódhelyet mutatja.

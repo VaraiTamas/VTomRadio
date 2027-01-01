@@ -34,9 +34,9 @@ bool Pager::removePage(Page* page){
   return false;
 }
 
-void Pager::setPage(Page* page, bool black){
+void Pager::setPage(Page* page, bool black, bool clear){
   for(const auto& p: _pages) p->setActive(false);
-  dsp.clearDsp(black);
+  if(clear) dsp.clearDsp(black);
   page->setActive(true);
   VuWidget::setLabelsDrawn(false); // A következő megjelenésnél újrarajzolja az L R feliratot.
 }
